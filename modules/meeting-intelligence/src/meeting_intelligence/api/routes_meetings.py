@@ -137,3 +137,23 @@ async def metrics(meeting_id: str):
                             (meeting_id,)).fetchall()
         return {"operations": [dict(row) for row in operations], "quality": dict(quality),
                 "proposal_states": [dict(row) for row in states]}
+
+
+@router.get("/summary")
+async def summary(request: Request):
+    with meeting_db(get_settings()) as db:
+        counts = db.execute("""SELECT
+            (SELECT COUNT(*) FROM meetings) AS meetings,
+            (SELECT COUNT(*) FROM proposals p JOIN meetings m ON p.meeting_id=m.id
+              JOIN scope_versions sv ON sv.meeting_id=m.id AND p.scope_version=sv.version
+              WHERE p.status='draft' AND NOT EXISTS (SELECT 1 FROM scope_versions newer
+                WHERE newer.project_id=sv.project_id AND newer.version>sv.version)) AS pending_approvals,
+            (SELECT COUNT(*) FROM proposal_deliveries) AS simulated_proposals,
+            (SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM meeting_metrics) AS model_tokens,
+            (SELECT SUM(estimated_usd) FROM meeting_metrics) AS estimated_model_usd""").fetchone()
+        operations = db.execute("""SELECT operation,provider,model,outcome,COUNT(*) AS samples,
+            AVG(latency_ms) AS mean_latency_ms,SUM(input_tokens) AS input_tokens,SUM(output_tokens) AS output_tokens,
+            SUM(estimated_usd) AS estimated_usd FROM meeting_metrics GROUP BY operation,provider,model,outcome""").fetchall()
+        registry = request.app.state.workflow.registry
+        return {**dict(counts), "operations": [dict(row) for row in operations],
+                "usage": registry.status() if callable(getattr(type(registry), "status", None)) else {}}

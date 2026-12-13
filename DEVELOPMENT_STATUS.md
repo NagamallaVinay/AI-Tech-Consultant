@@ -1,5 +1,33 @@
 # Development Status Report
 
+## Phase 6 Enterprise UI and end-to-end integration complete
+
+**Date** 2026-12-13 (IST)
+
+- The React TypeScript dashboard now exposes six connected pages with a collapsible sidebar, mobile navigation, Light/Dark/System themes, keyboard focus, and explicit loading, empty and error states. Overview uses service health, Knowledge Brain coverage, crawler checkpoint, Inbox and Meeting queues, and provider telemetry from the three module APIs.
+- Knowledge Brain supports source-linked conversations, file and public URL ingestion, crawl and bounded image controls, answer feedback, and token-gated expert corrections. Inbox supports queue filters, intent and risk, cited drafts, editing, human review and category autonomy. Meeting Intelligence shows transcript jobs, capability evidence, clarification questions, tasks, prices, follow-up scope diffs, and proposal review and simulated delivery. The existing MCP tools remain available through their stdio servers.
+- Settings stores the company display name, proposal rates and request/token limits separately from provider credentials. Operator writes use the existing expert token. Limits apply to future outbound model traffic in each registry, preserve usage counters, and cannot exceed environment ceilings. Evaluation history has its own ignored SQLite database so saving runs does not contend with crawling. The Evaluations page reads real runs, provider comparisons, operating latency/cost and human feedback.
+- The crawler reached a partial checkpoint of **1,712 / 1,719** with seven failures, six from identical content hashes. The targeted retry indexed one new page, recognized six exact duplicates and completed **1,719 / 1,719** with **zero remaining failures**. No valid document or chunk was deleted. Regression coverage also verifies that an existing source with a conflicting update retains its valid data. The updated scheduler is running and the first daily sync remains pending.
+
+### Measured evaluations
+
+The live local retrieval benchmark used **24 labelled questions** on a snapshot of **1,712 indexed documents**. It returned **19/24 in the top five (79.2% Recall@5)**, **MRR@5 0.4486**, and **264.87 ms median retrieval latency**. Both providers matched the intent and risk labels of the same synthetic footer question using one request each.
+
+| Provider | Client latency | Input / output tokens | Estimated USD |
+| --- | ---: | ---: | ---: |
+| Gemini | 1,037 ms | 40 / 20 | $0.000062 |
+| NVIDIA | 4,013 ms | 56 / 166 | $0.000388 |
+
+The comparison covered a single synthetic classification case. No provider charge was verified.
+
+### Verification and local use
+
+- **101 Python tests**, **36 Inbox tests**, all three TypeScript checks, the production dashboard build and **five Edge Playwright journeys** passed. The browser suite used real local module APIs and isolated synthetic model adapters. It exercised invalid ingestion, unauthorized review, grounded Inbox editing, high-risk human review, a follow-up quotation, approval-before-delivery, and persisted evaluation and settings history. Rendered screenshots were inspected at **1,440 px desktop** and **390 px mobile** widths.
+- The dashboard runtime npm audit reported zero advisories after updating the router. The full dashboard audit still reports **11 development-only advisories** in ESLint and its tooling dependencies, six high and five moderate. No critical dashboard advisories remain. Runtime SQLite files, browser captures, and credentials stay outside Git.
+- Start the workspace with `.\scripts\start.ps1`. Use the existing `KB_EXPERT_REVIEW_TOKEN`, `IA_REVIEW_TOKEN`, and `MI_REVIEW_TOKEN` for protected actions. To repeat browser verification on Windows with Edge installed, run `npm run test:e2e` from `dashboard`.
+
+No billing changes, real deliveries or GitHub pushes occurred.
+
 ## Phase 5 Meeting Intelligence complete
 
 **Date** 2026-12-13 (IST)

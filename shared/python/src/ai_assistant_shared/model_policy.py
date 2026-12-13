@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from .config import Settings
+from .workspace_controls import PROVIDERS, effective_budget
 
 
 class ModelLimitError(RuntimeError):
@@ -38,6 +39,8 @@ class ModelRequestPolicy:
     """Track caps per provider and registry lifetime, and cache bounded successful replies."""
 
     def __init__(self, settings: Settings, provider: str):
+        self.settings = settings
+        self.provider = provider
         self.max_requests = getattr(settings, f"{provider}_max_requests_per_run", 12)
         self.max_output_tokens = getattr(settings, f"{provider}_max_output_tokens", 1024)
         self.token_budget = getattr(settings, f"{provider}_token_budget_per_run", 60000)
@@ -50,9 +53,11 @@ class ModelRequestPolicy:
 
     def reserve(self, payload: dict, output_tokens: int) -> None:
         estimate = _request_size(payload) + 64 + output_tokens
-        if self.requests >= self.max_requests:
+        caps = (effective_budget(self.settings, self.provider) if self.provider in PROVIDERS
+                else {"requests": self.max_requests, "tokens": self.token_budget})
+        if self.requests >= min(self.max_requests, caps["requests"]):
             raise ModelLimitError("Provider request limit reached for this run")
-        if self.reserved_tokens + estimate > self.token_budget:
+        if self.reserved_tokens + estimate > min(self.token_budget, caps["tokens"]):
             raise ModelLimitError("Provider token budget reached for this run")
         self.requests += 1
         self.reserved_tokens += estimate

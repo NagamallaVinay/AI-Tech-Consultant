@@ -360,3 +360,26 @@ async def test_resume_retries_failure_and_keeps_completed_urls(crawl_db):
         assert result.total_new == 1 and crawler.checkpoint.failed_urls == {}
         assert crawler.checkpoint.processed_urls == {ARTICLE, second_url}
     assert calls == [SITEMAP, ARTICLE, second_url, second_url]
+
+
+@pytest.mark.asyncio
+async def test_duplicate_url_keeps_existing_content_and_conflicting_update(crawl_db):
+    alias = "https://example.com/alias"
+    separate = "https://example.com/separate"
+    docs = {ARTICLE: "The canonical article explains directory member accounts.",
+            separate: "A separate article explains membership renewals."}
+    docs[alias] = docs[ARTICLE]
+
+    def handler(request):
+        return httpx.Response(200, text=page(docs[str(request.url)]))
+
+    async with isolated_crawler(handler) as crawler:
+        assert (await crawler._process_article({"loc": ARTICLE}))[1] == "new"
+        assert (await crawler._process_article({"loc": separate}))[1] == "new"
+        before = stored(crawl_db, "documents")
+        chunks = stored(crawl_db, "chunks")
+        assert (await crawler._process_article({"loc": alias}))[1] == "skipped"
+        docs[separate] = docs[ARTICLE]
+        assert (await crawler._process_article({"loc": separate}))[1] == "failed"
+        assert stored(crawl_db, "documents") == before
+        assert stored(crawl_db, "chunks") == chunks

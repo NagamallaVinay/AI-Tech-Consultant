@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Badge, Empty, PageTitle, explain } from "../ui";
 import axios from "axios";
 
 const api = axios.create({ baseURL: "/api/ia/api/v1" });
@@ -12,6 +13,8 @@ interface Email {
   category: string | null;
   risk: string | null;
   classification_id: string | null;
+  reasoning: string | null;
+  confidence: number | null;
 }
 
 interface Draft {
@@ -20,7 +23,7 @@ interface Draft {
   body_text: string;
   status: string;
   prompt_version: string | null;
-  citations: { chunk_id: string; doc_title: string; snippet: string }[];
+  citations: { chunk_id: string; doc_title: string; snippet: string; source_uri?: string }[];
 }
 
 interface Policy {
@@ -41,6 +44,8 @@ export default function InboxTab() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [filter, setFilter] = useState("");
+  const [queueStatus, setQueueStatus] = useState("");
+  const [initial, setInitial] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const current = drafts[0];
@@ -48,7 +53,7 @@ export default function InboxTab() {
 
   async function refresh(id?: string) {
     const [list, policyList] = await Promise.all([
-      api.get("/emails", { params: { page, category: filter || undefined, limit: 20 } }),
+      api.get("/emails", { params: { page, category: filter || undefined, status: queueStatus || undefined, limit: 20 } }),
       api.get("/policies"),
     ]);
     setEmails(list.data.emails);
@@ -62,7 +67,7 @@ export default function InboxTab() {
     }
   }
 
-  useEffect(() => { void refresh().catch(() => setMessage("Inbox could not be loaded.")); }, [page, filter]);
+  useEffect(() => { void refresh().catch(error => setMessage(explain(error, "Inbox could not be loaded."))).finally(() => setInitial(false)); }, [page, filter, queueStatus]);
 
   async function action(task: () => Promise<unknown>, id?: string) {
     setBusy(true);
@@ -71,7 +76,7 @@ export default function InboxTab() {
       await task();
       await refresh(id);
     } catch (error) {
-      setMessage(axios.isAxiosError(error) ? error.response?.data?.error ?? "Inbox request failed." : "Inbox request failed.");
+      setMessage(explain(error, "Inbox request failed."));
     } finally {
       setBusy(false);
     }
@@ -85,51 +90,47 @@ export default function InboxTab() {
 
   return (
     <div>
-      <h1 className="page-title">Inbox Agent</h1>
-      <p>Delivery is simulated.</p>
-      <label>Reviewer name <input value={reviewer} onChange={event => setReviewer(event.target.value)} /></label>{" "}
-      <label>Reviewer token <input type="password" value={token} onChange={event => setToken(event.target.value)} /></label>
+      <PageTitle title="Inbox Agent">Classify incoming email, review grounded replies, and monitor simulated delivery.</PageTitle>
+      <div className="toolbar" style={{ marginBottom: 14 }}><label>Reviewer name <input value={reviewer} onChange={event => setReviewer(event.target.value)} /></label>{" "}
+      <label>Reviewer token <input type="password" value={token} autoComplete="off" onChange={event => setToken(event.target.value)} /></label></div>
       {message && <p role="alert">{message}</p>}
-      <div className="grid grid-2" style={{ gap: 16 }}>
+      <div className="columns">
         <section className="card card-body">
           <h2 className="card-title">Email queue</h2>
-          <label>Category{" "}
+          <div className="toolbar" style={{ marginBottom: 8 }}><label>Category{" "}
             <select value={filter} onChange={event => { setFilter(event.target.value); setPage(1); }}>
               <option value="">All categories</option>
               {categories.map(category => <option key={category}>{category}</option>)}
             </select>
           </label>
+          <label>Delivery status{" "}
+            <select value={queueStatus} onChange={event => { setQueueStatus(event.target.value); setPage(1); }}>
+              <option value="">All statuses</option><option value="pending">Pending</option><option value="sent">Simulated sent</option>
+            </select>
+          </label></div>
           <div>
             <button disabled={busy || page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
             {" "}{page} / {pages}{" "}
             <button disabled={busy || page >= pages} onClick={() => setPage(page + 1)}>Next</button>
           </div>
-          <table>
+          <div className="table-container"><table>
             <thead><tr><th>Subject</th><th>Category</th><th>Risk</th></tr></thead>
             <tbody>{emails.map(email => (
               <tr key={email.id}>
                 <td><button disabled={busy} onClick={() => void action(async () => {}, email.id)}>{email.subject}</button></td>
                 <td>{email.classification_id ? email.category : "Unclassified"}</td>
-                <td>{email.risk ?? "Unassessed"}</td>
+                <td><Badge value={email.risk} /></td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></div>
+          {initial ? <p role="status">Loading inbox…</p> : !emails.length && <Empty>No emails match these filters.</Empty>}
         </section>
-        <section className="card card-body">
-          <h2 className="card-title">Autonomy policies</h2>
-          <table>
-            <thead><tr><th>Category</th><th>Mode</th><th>Unchanged approvals</th></tr></thead>
-            <tbody>{policies.map(policy => (
-              <tr key={policy.category}>
-                <td>{policy.category}</td><td>{policy.max_autonomy}</td><td>{policy.consecutive_unchanged} / 20</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </section>
-      </div>
-      {selected && <section className="card card-body" style={{ marginTop: 16 }}>
+        <div className="stack">
+      {selected && <section className="card card-body">
         <h2 className="card-title">{selected.subject}</h2>
-        <div>{selected.sender}</div>
+        <div className="toolbar"><span>{selected.sender}</span><Badge value={selected.risk} />
+          {selected.classification_id && selected.confidence != null && <small>{Math.round(selected.confidence * 100)}% confidence</small>}</div>
+        {selected.classification_id && selected.reasoning && <small>{selected.reasoning}</small>}
         <p style={{ whiteSpace: "pre-wrap" }}>{selected.body_text}</p>
         {current?.status !== "sent" && <>
           <div>
@@ -170,9 +171,23 @@ export default function InboxTab() {
         {drafts.map(draft => <details key={draft.id} open={draft.id === current?.id}>
           <summary>Version {draft.version} · {draft.status}{draft.prompt_version && " · " + draft.prompt_version}</summary>
           <p style={{ whiteSpace: "pre-wrap" }}>{draft.body_text}</p>
-          {draft.citations.map(citation => <blockquote key={citation.chunk_id}>{citation.snippet} <cite>{citation.doc_title}</cite></blockquote>)}
+          {draft.citations.map(citation => <blockquote key={citation.chunk_id}>{citation.snippet} <cite>{citation.source_uri?.startsWith("https://support.brilliantdirectories.com/") ?
+              <a href={citation.source_uri} target="_blank" rel="noreferrer">{citation.doc_title}</a> : citation.doc_title}</cite></blockquote>)}
         </details>)}
       </section>}
+        <section className="card card-body">
+          <h2 className="card-title">Autonomy policies</h2>
+          <table>
+            <thead><tr><th>Category</th><th>Mode</th><th>Unchanged approvals</th></tr></thead>
+            <tbody>{policies.map(policy => (
+              <tr key={policy.category}>
+                <td>{policy.category}</td><td><Badge value={policy.max_autonomy} /></td><td>{policy.consecutive_unchanged} / 20</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </section>
+        </div>
+      </div>
     </div>
   );
 }

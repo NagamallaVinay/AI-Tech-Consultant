@@ -976,6 +976,11 @@ class ModelRegistry:
         self._vision_adapters: dict[str, VisionAdapter] = {}
         self._default_llm: Optional[ModelAdapter] = None
         self._default_vision: Optional[VisionAdapter] = None
+        self.policies: dict[str, ModelRequestPolicy] = {}
+
+    def status(self):
+        return {name: {"requests": policy.requests, "reserved_tokens": policy.reserved_tokens}
+                for name, policy in self.policies.items()}
 
     def register_llm(self, name: str, adapter: ModelAdapter, default: bool = False):
         self._llm_adapters[name] = adapter
@@ -1028,6 +1033,7 @@ def create_model_registry() -> ModelRegistry:
         if not key or key.startswith("your_"):
             continue
         policy = ModelRequestPolicy(settings, name)
+        registry.policies[name] = policy
         registry.register_llm(
             name, text_adapter(key, base, text_model, client=_model_client(policy)),
             default=name == settings.default_llm_provider,

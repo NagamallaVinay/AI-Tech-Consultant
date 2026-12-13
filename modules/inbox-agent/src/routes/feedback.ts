@@ -41,7 +41,16 @@ export const feedbackRoutes: FastifyPluginAsync = async (app) => {
     };
   });
 
+  app.get("/summary", async () => db.prepare(`SELECT
+    (SELECT COUNT(*) FROM emails) AS emails,
+    (SELECT COUNT(*) FROM drafts d WHERE status='draft' AND NOT EXISTS
+       (SELECT 1 FROM drafts newer WHERE newer.email_id=d.email_id AND newer.version>d.version)) AS pending_approvals,
+    (SELECT COUNT(*) FROM sent_emails_log) AS simulated_replies,
+    (SELECT COALESCE(SUM(input_tokens + output_tokens),0) FROM inbox_metrics) AS model_tokens,
+    (SELECT SUM(estimated_usd) FROM inbox_metrics) AS estimated_model_usd`).get());
+
   app.get("/metrics", async () => ({
+    feedback: db.prepare("SELECT edit_type,COUNT(*) AS samples FROM feedback_learning GROUP BY edit_type").all(),
     operations: db.prepare(`SELECT operation,provider,model,prompt_version,outcome,COUNT(*) AS samples,
       AVG(latency_ms) AS mean_latency_ms,MAX(latency_ms) AS max_latency_ms,SUM(input_tokens) AS input_tokens,
       SUM(output_tokens) AS output_tokens,SUM(estimated_usd) AS estimated_usd,SUM(cached) AS cache_hits

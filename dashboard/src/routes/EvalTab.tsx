@@ -1,185 +1,80 @@
-import { useState, useEffect } from "react";
-import axios from "axios";
+import { useState } from "react";
+import { Badge, Empty, Operations, PageTitle, Panel, State, dollars, explain, inbox, kb, meeting, number, percent, stamp, useLoad, type Operation } from "../ui";
 
-const KB_API = "/api/kb";
-
-interface EvalResult {
-  module: string;
-  model_provider: string;
-  model_name: string;
-  total_cases: number;
-  avg_latency_ms: number;
-  total_cost_usd: number;
-  avg_quality: number;
-  safety_rate: number;
+interface Comparison {
+  provider: string; model: string | null; outcome: string; exact_match: boolean | null; latency_ms: number;
+  estimated_usd: number | null; input_tokens: number | null; output_tokens: number | null;
+}
+interface Run {
+  id: string; suite: "retrieval" | "models"; status: string; created_at: string; error: string | null;
+  result: null | { cases: number; documents?: number; recall_at_5?: number; mrr_at_5?: number; median_ms?: number;
+    comparisons?: Comparison[]; details?: { id: string; rank: number | null; latency_ms: number }[]; };
 }
 
+const history = async () => (await kb.get<Run[]>("/eval/results")).data;
+const inboxStats = async () => (await inbox.get<{ operations: Operation[]; feedback: { edit_type: string; samples: number }[] }>("/metrics")).data;
+const meetingStats = async () => (await meeting.get<{ operations: Operation[] }>("/summary")).data;
+const knowledgeStats = async () => (await kb.get<{ feedback: { mean_rating: number | null; samples: number } }>("/workspace/summary")).data;
+
 export default function EvalTab() {
-  const [results, setResults] = useState<EvalResult[]>([]);
-  const [running, setRunning] = useState(false);
-  const [output, setOutput] = useState("");
-  const providers = ["anthropic", "nvidia", "gemini"];
-  const [selectedProviders, setSelectedProviders] = useState(["anthropic", "nvidia"]);
-  const modules = ["knowledge_brain", "inbox_agent", "meeting_intelligence"];
-  const [selectedModules, setSelectedModules] = useState(modules);
+  const runs = useLoad(history, 5000);
+  const mail = useLoad(inboxStats);
+  const mi = useLoad(meetingStats);
+  const docs = useLoad(knowledgeStats);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const active = runs.data?.some(row => row.status === "running");
 
-  useEffect(() => {
-    loadResults();
-  }, []);
-
-  async function loadResults() {
+  async function run(suite: Run["suite"]) {
+    setError(""); setBusy(true);
     try {
-      const res = await axios.get(`${KB_API}/api/v1/eval/results`);
-      setResults(res.data);
-    } catch (e) {
-      console.error("Failed to load eval results", e);
-    }
+      await kb.post("/eval/run", { suite }, { headers: token ? { Authorization: "Bearer " + token } : {} });
+      await runs.refresh();
+    } catch (failure) { setError(explain(failure, "Evaluation could not be started.")); }
+    finally { setBusy(false); }
   }
 
-  async function runEvaluation() {
-    setRunning(true);
-    setOutput("");
-    try {
-      const res = await axios.post(`${KB_API}/api/v1/eval/run`, {
-        providers: selectedProviders,
-        modules: selectedModules,
-      });
-      setOutput(res.data.message || "Evaluation started");
-      // Poll for results
-      pollResults();
-    } catch (e) {
-      console.error("Evaluation failed", e);
-      setOutput("Evaluation failed: " + (axios.isAxiosError(e) ? e.response?.data?.error || e.message : String(e)));
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  async function pollResults() {
-    for (let i = 0; i < 30; i++) {
-      await new Promise(r => setTimeout(r, 5000));
-      try {
-        const res = await axios.get(`${KB_API}/api/v1/eval/results`);
-        setResults(res.data);
-        if (res.data.length > 0) {
-          setOutput("Evaluation completed");
-          break;
-        }
-      } catch (e) {
-        // Continue polling
-      }
-    }
-  }
-
-  function toggleProvider(provider: string) {
-    setSelectedProviders(prev =>
-      prev.includes(provider) ? prev.filter(p => p !== provider) : [...prev, provider]
-    );
-  }
-
-  function toggleModule(module: string) {
-    setSelectedModules(prev =>
-      prev.includes(module) ? prev.filter(m => m !== module) : [...prev, module]
-    );
-  }
-
-  return (
-    <div>
-      <h1 className="page-title">Evaluation</h1>
-
-      <div className="card" style={{ marginBottom: 24 }}>
-        <div className="card-header"><div className="card-title">Run Evaluation</div></div>
-        <div className="card-body">
-          <div style={{ marginBottom: 16 }}>
-            <h4 style={{ marginBottom: 12 }}>Models</h4>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              {providers.map(p => (
-                <label key={p} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={selectedProviders.includes(p)}
-                    onChange={() => toggleProvider(p)}
-                  />
-                  <span>{p}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <h4 style={{ marginBottom: 12 }}>Modules</h4>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              {modules.map(m => (
-                <label key={m} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={selectedModules.includes(m)}
-                    onChange={() => toggleModule(m)}
-                  />
-                  <span>{m}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <button
-            className="btn btn-primary"
-            onClick={runEvaluation}
-            disabled={running || selectedProviders.length === 0 || selectedModules.length === 0}
-          >
-            {running ? "Running..." : "Run Evaluation"}
-          </button>
-
-          {output && (
-            <div className="code-block" style={{ marginTop: 16 }}>
-              {output}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header"><div className="card-title">Results Summary</div></div>
-        <div className="card-body">
-          {results.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-state-icon">📊</div>
-              <p>No evaluation results yet. Run an evaluation to see results.</p>
-            </div>
-          ) : (
-            <div className="table-container">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Module</th>
-                    <th>Provider</th>
-                    <th>Model</th>
-                    <th>Cases</th>
-                    <th>Avg Latency</th>
-                    <th>Total Cost</th>
-                    <th>Avg Quality</th>
-                    <th>Safety Rate</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {results.map((r, i) => (
-                    <tr key={i}>
-                      <td>{r.module}</td>
-                      <td>{r.model_provider}</td>
-                      <td>{r.model_name}</td>
-                      <td>{r.total_cases}</td>
-                      <td>{Math.round(r.avg_latency_ms)}ms</td>
-                      <td>${r.total_cost_usd.toFixed(4)}</td>
-                      <td>{(r.avg_quality * 100).toFixed(1)}%</td>
-                      <td>{(r.safety_rate * 100).toFixed(1)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  return <><PageTitle title="Evaluations">Retrieval quality, controlled model comparisons, and observed operating costs.</PageTitle>
+    <div className="stack">
+      <Panel title="Run an evaluation">
+        <div className="toolbar"><button className="primary" onClick={() => void run("retrieval")} disabled={busy || active}>Run retrieval benchmark</button>
+          <label>Operator token<input type="password" className="form-input" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} /></label>
+          <button onClick={() => void run("models")} disabled={busy || active || !token}>Compare Gemini and NVIDIA</button></div>
+        <small>The retrieval benchmark uses local search. The comparison uses one synthetic case per provider under the existing API limits.</small>
+        {error && <div className="notice notice-error" role="alert">{error}</div>}
+      </Panel>
+      <Panel title="Evaluation history">
+        <State busy={!runs.data && runs.busy} error={runs.error} retry={() => void runs.refresh()}>
+          {runs.data?.length ? runs.data.map(row => <details key={row.id} open={row.id === runs.data?.[0]?.id}>
+            <summary>{row.suite === "retrieval" ? "Knowledge retrieval" : "Model comparison"} · {stamp(row.created_at)} · <Badge value={row.status} /></summary>
+            {row.error && <div role="alert" className="notice notice-error">{row.error}</div>}
+            {row.result?.details && <>
+              <div className="metric-strip">{[
+                ["Cases", number(row.result.cases)], ["Recall@5", percent(row.result.recall_at_5)],
+                ["MRR@5", percent(row.result.mrr_at_5)], ["Median latency", number(row.result.median_ms) + " ms"],
+              ].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+              <div className="table-container"><table><thead><tr><th>Case</th><th>Rank in top five</th><th>Latency</th></tr></thead>
+                <tbody>{row.result.details.map(item => <tr key={item.id}><td>{item.id}</td><td>{item.rank ?? "Miss"}</td><td>{item.latency_ms} ms</td></tr>)}</tbody></table></div>
+            </>}
+            {row.result?.comparisons && <div className="table-container"><table><thead><tr>
+              <th>Provider</th><th>Exact match</th><th>Latency</th><th>Tokens in / out</th><th>Est. cost</th>
+            </tr></thead><tbody>{row.result.comparisons.map(item => <tr key={item.provider}><td>{item.provider}<small>{item.model}</small></td>
+              <td>{item.exact_match == null ? item.outcome : item.exact_match ? "Pass" : "Fail"}</td><td>{item.latency_ms} ms</td>
+              <td>{number(item.input_tokens)} / {number(item.output_tokens)}</td><td>{dollars(item.estimated_usd, 7)}</td></tr>)}</tbody></table></div>}
+          </details>) : <Empty>No evaluations have been recorded.</Empty>}
+        </State>
+      </Panel>
+      <Panel title="Knowledge answer feedback"><State error={docs.error} busy={docs.busy}>
+        {docs.data?.feedback.samples ? <p>{docs.data.feedback.mean_rating?.toFixed(2)} / 5 from {number(docs.data.feedback.samples)} ratings</p>
+          : <Empty>No answer ratings yet.</Empty>}
+      </State></Panel>
+      <Panel title="Inbox Agent telemetry"><State error={mail.error} busy={mail.busy}>
+        {mail.data?.feedback.map(row => <span className="badge" key={row.edit_type}>{row.edit_type} · {row.samples}</span>)}
+        <Operations rows={mail.data?.operations ?? []} />
+      </State></Panel>
+      <Panel title="Meeting Intelligence telemetry"><State error={mi.error} busy={mi.busy}>
+        <Operations rows={mi.data?.operations ?? []} />
+      </State></Panel>
+    </div></>;
 }

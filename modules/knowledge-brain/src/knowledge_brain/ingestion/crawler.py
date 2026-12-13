@@ -537,14 +537,28 @@ class SitemapCrawler:
 
         # Extract content
         article = self.content_extractor.extract(resp.text, url)
+        if not article.content.strip():
+            return False, "failed", None
         article.content_hash = hashlib.sha256(article.content.encode()).hexdigest()
 
-        # Check if document exists with same content hash
+        # Serialize deduplication with other ingestion writers. A duplicate new URL
+        # keeps the canonical document and its evidence intact.
         with get_db(settings.knowledge_brain_db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute(
                 "SELECT id, content_hash, status FROM documents WHERE source_uri = ?",
                 (url,)
             ).fetchone()
+
+            owner = conn.execute(
+                "SELECT id,status FROM documents WHERE content_hash=? AND (source_uri IS NULL OR source_uri!=?)",
+                (article.content_hash, url),
+            ).fetchone()
+            if owner:
+                if not existing and owner["status"] == "completed":
+                    return False, "skipped", None
+                logger.warning("Content hash already belongs to another document; preserving both source records")
+                return False, "failed", None
 
             if existing:
                 if existing["content_hash"] == article.content_hash:

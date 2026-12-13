@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { Badge, Empty, PageTitle, dollars, explain } from "../ui";
 
 const api = axios.create({ baseURL: "/api/mi/api/v1" });
 
@@ -38,6 +39,11 @@ interface Quote {
   cost_estimate: { total_hours?: number; total_cost_usd?: number };
 }
 
+interface Task {
+  id: string; task_key: string; task_name: string; role: string;
+  estimate_hours: number; dependencies: string[];
+}
+interface Cost { total_hours: number; total_cost_usd: number; }
 interface Scope {
   scope_version: number;
   baseline_version: number | null;
@@ -57,6 +63,8 @@ export default function MeetingTab() {
   const [job, setJob] = useState<Job | null>(null);
   const [requirements, setRequirements] = useState<Item[]>([]);
   const [proposals, setProposals] = useState<Quote[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [cost, setCost] = useState<Cost>();
   const [diff, setDiff] = useState<ScopeDiff | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,9 +85,9 @@ export default function MeetingTab() {
 
   async function show(id: string) {
     const prefix = "/meetings/" + id;
-    const [meeting, progress, reqs, quotes] = await Promise.all([
+    const [meeting, progress, reqs, quotes, estimates, pricing] = await Promise.all([
       api.get<Meeting>(prefix), api.get<Job>(prefix + "/job"), api.get<Item[]>(prefix + "/requirements"),
-      api.get<Quote[]>(prefix + "/proposals"),
+      api.get<Quote[]>(prefix + "/proposals"), api.get<Task[]>(prefix + "/estimates"), api.get<Cost>(prefix + "/cost-summary"),
     ]);
     let comparison: ScopeDiff | null = null;
     if (meeting.data.baseline_version && progress.data.status === "completed") {
@@ -93,6 +101,7 @@ export default function MeetingTab() {
     setJob(progress.data);
     setRequirements(reqs.data);
     setProposals(quotes.data);
+    setTasks(estimates.data); setCost(pricing.data);
     setDiff(comparison);
   }
 
@@ -126,7 +135,7 @@ export default function MeetingTab() {
     try {
       await task();
     } catch (failure) {
-      setError(axios.isAxiosError(failure) ? failure.response?.data?.detail ?? "Meeting request failed." : "Meeting request failed.");
+      setError(explain(failure, "Meeting request failed."));
     } finally {
       setBusy(false);
     }
@@ -163,7 +172,7 @@ export default function MeetingTab() {
 
   return (
     <div>
-      <h1 className="page-title">Meeting Intelligence</h1>
+      <PageTitle title="Meeting Intelligence">Turn transcripts into evidence-backed scope, estimates, and client proposals.</PageTitle>
       {error && <p role="alert">{error}</p>}
       <div className="grid grid-2" style={{ gap: 16 }}>
         <section className="card card-body">
@@ -195,9 +204,10 @@ export default function MeetingTab() {
           <table><thead><tr><th>Meeting</th><th>Source</th><th>Status</th></tr></thead>
             <tbody>{meetings.map(meeting => <tr key={meeting.id}>
               <td><button disabled={busy} onClick={() => void run(() => show(meeting.id))}>{meeting.title}</button></td>
-              <td>{meeting.source_kind}</td><td>{meeting.status}</td>
+              <td>{meeting.source_kind}</td><td><Badge value={meeting.status} /></td>
             </tr>)}</tbody>
           </table>
+          {!meetings.length && <Empty>No meetings have been added.</Empty>}
         </section>
       </div>
       {selected && <section className="card card-body" style={{ marginTop: 16 }}>
@@ -208,9 +218,10 @@ export default function MeetingTab() {
           await api.post("/meetings/" + selected.id + "/process");
           await show(selected.id);
         })}>{job?.status === "new" ? "Process transcripts with Gemini" : "Resume processing"}</button>}
-        <h3>Requirements</h3>
+        <h3>Requirements and capability evidence</h3>
+        {!requirements.length && <Empty>No requirements have been extracted.</Empty>}
         {requirements.map(item => <details key={item.id}>
-          <summary>{item.requirement} · {item.priority}{item.verified ? " · verified capability" : ""}</summary>
+          <summary>{item.requirement} · {item.priority} <Badge value={item.metadata.verification?.status ?? (item.verified ? "supported" : "unknown")} /></summary>
           {item.source_quotes.map((citation, index) => <blockquote key={index}>
             {citation.quote} <cite>Transcript {citation.transcript_index}</cite>
           </blockquote>)}
@@ -228,7 +239,18 @@ export default function MeetingTab() {
             {diff.out_of_scope.map(item => <li key={item.requirement}>Excluded · {item.requirement}</li>)}
           </ul>
         </>}
+        <h3>Task estimates</h3>
+        {tasks.length ? <div className="table-container"><table><thead><tr><th>Task</th><th>Role</th><th>Estimated hours</th><th>Dependencies</th></tr></thead>
+          <tbody>{tasks.map(task => <tr key={task.id}><td>{task.task_name}</td><td>{task.role}</td><td>{task.estimate_hours}</td>
+            <td>{task.dependencies.map(key => tasks.find(row => row.task_key === key)?.task_name ?? key).join(", ") || "—"}</td></tr>)}</tbody></table></div>
+          : <Empty>No tasks are priced for this version.</Empty>}
+        {cost && tasks.length > 0 && <p className="notice">{cost.total_hours} hours · {dollars(cost.total_cost_usd)}</p>}
         <h3>Proposals</h3>
+        {!proposals.length && <Empty>No proposal is available for this meeting.</Empty>}
+        {current?.status === "rejected" && <button disabled={disabled} onClick={() => void run(async () => {
+          await api.post("/meetings/" + selected.id + "/proposal");
+          await show(selected.id);
+        })}>Create draft for review</button>}
         {current && <div>
           <p>Delivery is simulated and requires human approval.</p>
           <label>Reviewer name <input value={reviewer} onChange={event => setReviewer(event.target.value)} /></label>{" "}
@@ -244,7 +266,7 @@ export default function MeetingTab() {
         </div>}
         {proposals.map(proposal => <details key={proposal.id} open={proposal.id === current?.id}>
           <summary>Version {proposal.version} · {proposal.status}</summary>
-          <div style={{ whiteSpace: "pre-wrap" }}>{proposal.scope_markdown}</div>
+          <div className="text-block">{proposal.scope_markdown}</div>
           <div style={{ whiteSpace: "pre-wrap" }}>{proposal.timeline_markdown}</div>
         </details>)}
       </section>}

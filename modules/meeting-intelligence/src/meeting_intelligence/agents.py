@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ai_assistant_shared.db import get_db
 from ai_assistant_shared.model_policy import ModelLimitError
 from ai_assistant_shared.security import detect_prompt_injection
+from ai_assistant_shared.workspace_controls import read_controls
 
 PROMPT_VERSION = "meeting-v1"
 PROVIDER = "gemini"
@@ -242,8 +243,9 @@ class ClarificationAgent:
 class EstimationAgent:
     def __init__(self, settings):
         self.base = Decimal(str(settings.mi_estimation_base_hours))
-        self.default_rate = settings.mi_hourly_rate
-        self.rates = settings.mi_hourly_rates
+        controls = read_controls(settings)
+        self.default_rate = controls.hourly_rate or settings.mi_hourly_rate
+        self.rates = controls.role_rates if controls.role_rates is not None else settings.mi_hourly_rates
         self.multipliers = json.loads(settings.mi_complexity_multipliers, parse_float=Decimal)
         if (set(self.multipliers) != {"simple", "medium", "complex", "unknown"}
                 or any(not Decimal(str(v)).is_finite() or not 0 < Decimal(str(v)) <= 10
