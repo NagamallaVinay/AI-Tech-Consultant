@@ -19,6 +19,7 @@ let app: ReturnType<typeof buildApp>;
 let mocked: ReturnType<typeof vi.fn>;
 let classification: unknown;
 let selected: unknown;
+let evidenceId: string | undefined;
 
 function seed(body = "Where is the directory logo setting?") {
   const id = randomUUID();
@@ -41,10 +42,11 @@ beforeEach(() => {
   app = buildApp("test-reviewer");
   classification = low;
   selected = { source: 0, quote };
+  evidenceId = undefined;
   mocked = vi.fn(async (url: string | URL, init?: RequestInit) => {
     if (String(url).endsWith("/search")) {
       const id = randomUUID();
-      return Response.json({ query: "logo", results: [{ chunk_id: id, document_id: id, content: quote, score: 0.8,
+      return Response.json({ query: "logo", results: [{ chunk_id: evidenceId ?? id, document_id: id, content: quote, score: 0.8,
         citation: { title: "Design settings", source_uri: "https://support.brilliantdirectories.com/a", locator: "" } }],
         search_mode: "hybrid", latency_ms: 1 });
     }
@@ -61,6 +63,11 @@ afterEach(async () => {
 });
 
 describe("Inbox workflows", () => {
+  it("accepts an indexed image description as cited Knowledge Brain evidence", async () => {
+    evidenceId = "image:" + "a".repeat(64);
+    const draft = await generate(seed());
+    expect(draft.citations[0]).toMatchObject({ chunk_id: evidenceId, snippet: quote });
+  });
   it("earns autonomy only with 20 distinct human approvals and revokes after a correction", async () => {
     for (let i = 1; i <= 20; i++) {
       const draft = await generate(seed());

@@ -643,8 +643,7 @@ class SitemapCrawler:
                 (image.get("context") or "")[:300]) for url,image in images])
 
     def _store_chunks(self, conn, document_id: str, article: ArticleData):
-        """Store article chunks with embeddings."""
-        # Simple chunking by headings or fixed size
+        """Store bounded article chunks with embeddings."""
         chunks = self._chunk_content(article.content)
         if not chunks:
             return
@@ -675,15 +674,25 @@ class SitemapCrawler:
                 logger.error(f"Chunk length: {len(chunk)}, Chunk preview: {chunk[:100]}")
                 raise
 
-    def _chunk_content(self, content: str, max_chunk_size: int = 512) -> list[str]:
+    def _chunk_content(self, content: str, max_chunk_size: int = 180) -> list[str]:
         """Split content into chunks."""
         words = content.split()
+        if len(words) <= max_chunk_size:
+            return [" ".join(words)] if words else []
         chunks = []
-        for i in range(0, len(words), max_chunk_size):
-            chunk = " ".join(words[i:i + max_chunk_size])
-            if chunk.strip():
-                chunks.append(chunk)
-        return chunks if chunks else [content[:512]]
+        overlap = min(30, max_chunk_size // 5)
+        start = 0
+        while start < len(words):
+            end = min(start + max_chunk_size, len(words))
+            if end < len(words):
+                boundary = next((i + 1 for i in range(end - 1, start + max_chunk_size * 3 // 4, -1)
+                                 if words[i].endswith((".", "?", "!"))), end)
+                end = max(start + 1, boundary)
+            chunks.append(" ".join(words[start:end]))
+            if end == len(words):
+                break
+            start = max(start + 1, end - overlap)
+        return chunks
 
     async def crawl(self, max_articles: Optional[int] = None) -> CrawlResult:
         """Main crawl method."""

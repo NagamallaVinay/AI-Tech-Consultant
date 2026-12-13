@@ -383,3 +383,47 @@ async def test_duplicate_url_keeps_existing_content_and_conflicting_update(crawl
         assert (await crawler._process_article({"loc": separate}))[1] == "failed"
         assert stored(crawl_db, "documents") == before
         assert stored(crawl_db, "chunks") == chunks
+
+
+@pytest.mark.asyncio
+async def test_daily_scheduler_persists_incremental_run_and_excludes_removed_source(crawl_db, monkeypatch):
+    import asyncio
+    from knowledge_brain.ingestion import crawl_jobs
+    from knowledge_brain.api.routes_search import _hybrid_search
+
+    removed = "https://example.com/obsolete"
+    pages = {ARTICLE: "Current directory profile branding.", removed: "Obsolete deprecated content reference."}
+    delays = []
+
+    def handler(request):
+        if str(request.url) == SITEMAP:
+            return httpx.Response(200, text=sitemap(*pages))
+        return httpx.Response(200, text=page(pages[str(request.url)]))
+
+    class EndSchedule(BaseException):
+        pass
+
+    async def timer(delay):
+        delays.append(delay)
+        if len(delays) > 1:
+            raise EndSchedule()
+
+    monkeypatch.setattr(crawl_jobs, "get_settings", lambda: SimpleNamespace(knowledge_brain_db_path=crawl_db))
+    monkeypatch.setattr(crawl_jobs, "website_config", lambda: None)
+    monkeypatch.setattr(crawl_jobs, "SitemapCrawler", lambda config, progress: isolated_crawler(handler))
+    monkeypatch.setattr(crawl_jobs, "asyncio", SimpleNamespace(sleep=timer, CancelledError=asyncio.CancelledError))
+
+    await crawl_jobs.execute_job(SimpleNamespace(sitemap_url=SITEMAP), "full")
+    monkeypatch.setattr(crawl_jobs, "website_config", lambda: SimpleNamespace(sitemap_url=SITEMAP))
+    pages.pop(removed)
+    with pytest.raises(EndSchedule):
+        await crawl_jobs.scheduled_worker(resume=False)
+
+    assert all(delay > 23 * 3600 for delay in delays)
+    recorded = stored(crawl_db, "sync_checkpoints")
+    assert recorded[0]["source_type"] == "web"
+    assert stored(crawl_db, "crawl_runs")[-1]["status"] == "completed"
+    with get_db(crawl_db) as db:
+        assert db.execute("SELECT status FROM documents WHERE source_uri=?", (removed,)).fetchone()[0] == "removed"
+        assert all(row["document_uri"] != removed for row in
+                   _hybrid_search(db, "obsolete deprecated content", [1.0] * 384, 5, rerank=False))

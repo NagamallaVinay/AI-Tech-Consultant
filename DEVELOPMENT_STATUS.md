@@ -1,5 +1,41 @@
 # Development Status Report
 
+## Phase 7 Evaluation, Optimization and Security
+
+**Date** 2026-12-13 (IST)
+
+### Retrieval and measured quality
+
+- Preserved the original 24 development labels. Froze 24 separate article-level holdout questions before changing retrieval, from a repeatably shuffled set of indexed support article titles. Optimized the NumPy vector path, expanded candidate discovery, and reranked with short title-and-lead profiles, source diversity and a landing-page preference on navigational queries. The crawler now uses shorter sentence-aware chunks with overlap on new and changed pages. The measured snapshot retained its original chunks, so the evaluation isolates retrieval and reranking.
+- All figures below use the same frozen database snapshot. The per-case ranks, timing, and snapshot and label hashes are recorded in `data/eval_cases/phase7-evidence.json`.
+
+| Set | Baseline Recall@5 | Updated Recall@5 | Baseline MRR@5 | Updated MRR@5 | Baseline / initial / warm median |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Original development | 19/24 (79.2%) | 20/24 (83.3%) | 0.4486 | 0.6611 | 154.71 / 1,743.06 / — ms |
+| Article holdout | 21/24 (87.5%) | 22/24 (91.7%) | 0.6840 | 0.8472 | 171.46 / 1,099.07 / 228.93 ms |
+
+- The spreadsheet import overview ranked 92nd in vector discovery and did not enter the first 120 lexical candidates. Static page creation was crowded out by procedural articles, and sidebar configuration by banner and page-layout documents. Text labels competed with the similarly titled article and translation documentation. Image settings competed with several developer photo guides and moved into the top five after reranking. The four other development misses remain. The held-out result falls short of 95%, and first-use profile latency remains a performance cost.
+
+### Synthetic replay and provider limits
+
+- The 20-case fixed synthetic replay verified 15/15 citations and all 20 expected answer/abstention outcomes. Given labelled transcript actions, deterministic scope comparison matched all 20 cases. The Knowledge Brain now displays verified excerpts, so a model cannot append unsupported narrative claims to a valid citation.
+- With identical mocked evidence selections on 20 reserved Inbox cases, fact/citation feedback kept all ten correct drafts and converted ten off-topic drafts to abstentions. This isolates the local feedback guard. Live provider draft improvement, answer and citation accuracy, classification accuracy, requirement extraction, scope accuracy, latency and costs across the requested larger comparison remain unmeasured.
+- The Phase 7 evaluation runner defines live text comparisons on at least 20 labelled cases per task and a paired feedback run. Preflight blocked the planned run, so no live text results were recorded. The Claude integration remains available.
+
+### Security, images and synchronization
+
+- Replaced executable pickle embedding caches with bounded numeric NumPy files read with pickling disabled. Old caches remain on disk and are ignored. Verified extractive output, credential-safe local configuration, prompt injection, unsupported queries, malformed data, provider failure, authorization, autonomy activation and revocation, high-risk review and mandatory proposal approval. Inbox now accepts indexed image-description citations without weakening UUID validation for documents.
+- Two live Gemini vision attempts produced two new descriptions. Exact active-document coverage is **3 described / 14,458 image references (0.021%)**, with **14,453 pending and 2 deferred**. Vision provider charges were not verified.
+- The daily worker's timed incremental path, sync checkpoint and removed-source exclusion passed using a controlled clock and mock HTTP. The live full crawl remains **1,719 / 1,719** with no failures. The updated daily scheduler is active, and its first real daily run is pending.
+- Updating only dashboard development tooling cleared the eleven prior ESLint-related npm advisories. The final dashboard audit reported zero advisories. The full regression suite passed **106 Python tests, 37 Inbox tests, all three TypeScript checks, dashboard lint and production build, and five Edge Playwright journeys**.
+
+### Reproduce
+
+- Use the ignored `data/phase7-retrieval.db` snapshot with `python scripts/evaluate_knowledge.py --snapshot data/phase7-retrieval.db --reuse-snapshot`. Add `--cases data/eval_cases/phase7-retrieval-holdout.jsonl` for the independent holdout. Use `--legacy-module` with the pre-change `routes_search.py` from the commit titled “Complete Phase 6 enterprise dashboard and integration” to repeat the baseline. Verify the snapshot hash in the evidence file before comparing results.
+- Run `python scripts/evaluate_phase7_replay.py` from the repository root and `node --import tsx src/evaluate-feedback.ts` from `modules/inbox-agent` for the synthetic replays. The live text runner requires an operator-verified quota evidence file and sufficient configured budgets before making any request.
+
+No billing changes, real email or proposal deliveries, or GitHub pushes occurred.
+
 ## Phase 6 Enterprise UI and end-to-end integration complete
 
 **Date** 2026-12-13 (IST)

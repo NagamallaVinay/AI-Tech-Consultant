@@ -20,8 +20,10 @@ export const IngestJobStatusSchema = z.object({
   completed_at: z.string().datetime().nullable(),
 });
 
+const chunkIdentifier = z.union([z.string().uuid(), z.string().regex(/^image:[a-f0-9]{64}$/)]);
+
 export const SearchResultSchema = z.object({
-  chunk_id: z.string().uuid(),
+  chunk_id: chunkIdentifier,
   document_id: z.string().uuid(),
   content: z.string(),
   score: z.number().min(0).max(1),
@@ -51,7 +53,7 @@ export const FeedbackRequestSchema = z.object({
   query: z.string(),
   answer: z.string(),
   citations: z.array(z.object({
-    chunk_id: z.string().uuid(),
+    chunk_id: chunkIdentifier,
     relevance_score: z.number().min(0).max(1),
   })),
   rating: z.number().int().min(1).max(5),

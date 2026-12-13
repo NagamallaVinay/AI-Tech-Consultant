@@ -72,6 +72,7 @@ if module == "knowledge-brain":
     from knowledge_brain.ingestion import documents
 
     documents.get_embedder = SyntheticEmbedding
+    routes_search.get_embedder = SyntheticEmbedding
     routes_search._get_embedding = lambda text: [1.0] * 384
     routes_workspace._get_embedding = routes_search._get_embedding
     main.create_model_registry = lambda: registry

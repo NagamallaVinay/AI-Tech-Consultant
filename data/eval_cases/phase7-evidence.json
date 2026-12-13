@@ -1,0 +1,1347 @@
+{
+  "retrieval": {
+    "original-dev": {
+      "snapshot_sha256": "008bd79b536feebd5a0c7fb69e1d02060e33bf1acc5f11c4efc69d8e82993554",
+      "labels_sha256": "08877e3e536d2ed7e22786b587afc5a78cc42eb79ba5de293a4da1298e44e41f",
+      "corpus": {
+        "documents": 1712,
+        "chunks": 2775,
+        "embeddings": 2775
+      },
+      "cases": 24,
+      "recall_at_5": 0.7916666666666666,
+      "mrr_at_5": 0.4486111111111111,
+      "latency_ms": {
+        "median": 154.71,
+        "p95": 241.61
+      },
+      "results": [
+        {
+          "id": "kbr-01",
+          "rank_at_5": 2,
+          "latency_ms": 195.27,
+          "top": [
+            "My Members » Search Members Overview",
+            "Search Members",
+            "Database Administration",
+            "Brilliant Directories Mobile App: Manage Your Website From Anywhere",
+            "Changelog - March 2024"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": 3
+        },
+        {
+          "id": "kbr-02",
+          "rank_at_5": 5,
+          "latency_ms": 141.8,
+          "top": [
+            "How to Structure and Maximize Value Across 3 Member Tiers",
+            "Highlight Member Results",
+            "Settings » Advanced Settings » Sign Ups & Billing",
+            "How to Setup Upgrade/Downgrade Options for Membership Plans",
+            "Membership Plans"
+          ],
+          "vector_candidate_rank": 3,
+          "keyword_candidate_rank": null
+        },
+        {
+          "id": "kbr-03",
+          "rank_at_5": null,
+          "latency_ms": 201.25,
+          "top": [
+            "How to Update Member Data Using API: Google Sheets Example",
+            "How to Update Lead Data Using API: Google Sheets Example",
+            "Zapier API Actions: Create New User (Google Sheets Example)",
+            "How to Update Review Data Using API: Google Sheets Example",
+            "Zapier API Actions: Create New User (Google Sheets Example)"
+          ],
+          "vector_candidate_rank": 92,
+          "keyword_candidate_rank": null
+        },
+        {
+          "id": "kbr-04",
+          "rank_at_5": 2,
+          "latency_ms": 241.61,
+          "top": [
+            "Emails » Forms Inbox",
+            "Forms Inbox",
+            "Toolbox » Forms Inbox » Contact Us Form",
+            "04/14/2023 - Software Updates",
+            "API Reference - Form Inquiries"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 4
+        },
+        {
+          "id": "kbr-05",
+          "rank_at_5": 1,
+          "latency_ms": 100.12,
+          "top": [
+            "View Contacts",
+            "Emails » Newsletter Overview",
+            "Settings » Domain Manager » Mailboxes and Email Routing",
+            "Emails » View Contacts",
+            "Unsubscribing from the Newsletter"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-06",
+          "rank_at_5": 3,
+          "latency_ms": 155.37,
+          "top": [
+            "Emails » Email Templates » New Email Template",
+            "API Reference - Email Templates",
+            "Email Templates",
+            "Emails » Email Templates » New Email Template",
+            "Emails » Compose Emails"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": null
+        },
+        {
+          "id": "kbr-07",
+          "rank_at_5": 3,
+          "latency_ms": 149.92,
+          "top": [
+            "Emails » Newsletter Overview",
+            "Emails » Send Newsletter » New Email Newsletter",
+            "Send Newsletter",
+            "Emails » Newsletter Overview",
+            "Emails » Newsletter Overview"
+          ],
+          "vector_candidate_rank": 3,
+          "keyword_candidate_rank": 8
+        },
+        {
+          "id": "kbr-08",
+          "rank_at_5": 3,
+          "latency_ms": 154.66,
+          "top": [
+            "Emails » Email Accounts",
+            "How To Access Webmail Through The Admin Area",
+            "Email Accounts",
+            "Settings » Domain Manager » Mailboxes and Email Routing",
+            "Manage Your Website's Email Accounts With Microsoft 365"
+          ],
+          "vector_candidate_rank": 4,
+          "keyword_candidate_rank": 6
+        },
+        {
+          "id": "kbr-09",
+          "rank_at_5": null,
+          "latency_ms": 153.6,
+          "top": [
+            "Quick Create Wizard - Create Web Page",
+            "How to Customize The Different Elements of SEO Templates",
+            "Webpage Builder: Page Details Tab & Page Options Tab",
+            "Admin Bar",
+            "How to Add Custom Content to the Homepage"
+          ],
+          "vector_candidate_rank": 17,
+          "keyword_candidate_rank": 68
+        },
+        {
+          "id": "kbr-10",
+          "rank_at_5": 5,
+          "latency_ms": 97.96,
+          "top": [
+            "Star Ratings For Posts",
+            "10/23/2026 - Software Updates",
+            "Approving Member Reviews from the Admin",
+            "Community Comments",
+            "Member Reviews"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": null
+        },
+        {
+          "id": "kbr-11",
+          "rank_at_5": 3,
+          "latency_ms": 161.5,
+          "top": [
+            "Email Templates",
+            "FROALA Text Editor: Versions and their Upload Functionalities",
+            "Media Manager",
+            "API Reference - Membership Plans",
+            "Using Stock Images: Photos by Pexels, Pixabay, Unsplash, Stock Icons and Giphy"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 13
+        },
+        {
+          "id": "kbr-12",
+          "rank_at_5": 1,
+          "latency_ms": 160.15,
+          "top": [
+            "Transaction History",
+            "Finance » Transaction History",
+            "Manual Billing Management - Accept Cash, Bank Transfers, or Unsupported Payment Gateways",
+            "Billing Reminder Email Templates",
+            "Finance » Transaction History"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 4
+        },
+        {
+          "id": "kbr-13",
+          "rank_at_5": 5,
+          "latency_ms": 176.36,
+          "top": [
+            "Finance » Payment Gateways » Additional Settings » Billing Address Countries",
+            "Finance » Membership Plans - Sign Ups & Upgrades",
+            "How to Limit Signups to One Country (UK example)",
+            "How to Prevent and Minimize Unwanted (spam) Sign Ups to Free Membership Plans",
+            "Payment Settings"
+          ],
+          "vector_candidate_rank": 3,
+          "keyword_candidate_rank": 14
+        },
+        {
+          "id": "kbr-14",
+          "rank_at_5": 2,
+          "latency_ms": 391.74,
+          "top": [
+            "Changelog - February 2018",
+            "Widget Manager",
+            "How to Identify Forms in the Frontend via the Admin Bar",
+            "API Reference - Widgets",
+            "How to Locate Widgets, Sidebars, Menus, and Forms Via Admin Bar"
+          ],
+          "vector_candidate_rank": 20,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-15",
+          "rank_at_5": null,
+          "latency_ms": 153.42,
+          "top": [
+            "Homepage Hero Divider Code - HTML Snippet of Homepage Hero Divider Code with Icons",
+            "Custom Content Text Editor - Call To Action",
+            "Toolbox » Widget Manager Overview",
+            "Settings » Design Settings » Banner Ads",
+            "Adding Custom Content to the Homepage Hero Section"
+          ],
+          "vector_candidate_rank": 21,
+          "keyword_candidate_rank": 6
+        },
+        {
+          "id": "kbr-16",
+          "rank_at_5": 1,
+          "latency_ms": 121.16,
+          "top": [
+            "Menu Manager",
+            "Design Settings",
+            "Guide 6. How to Edit Main Menu & Dropdown Links",
+            "Toolbox » Menu Manager",
+            "API Reference - Menus"
+          ],
+          "vector_candidate_rank": 3,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-17",
+          "rank_at_5": 2,
+          "latency_ms": 129.49,
+          "top": [
+            "Toolbox » Form Manager",
+            "Form Manager",
+            "Default Form Types",
+            "Search Results Cache System - Dashboard Installer",
+            "How To Customize a Form"
+          ],
+          "vector_candidate_rank": 7,
+          "keyword_candidate_rank": 9
+        },
+        {
+          "id": "kbr-18",
+          "rank_at_5": 1,
+          "latency_ms": 188.17,
+          "top": [
+            "Google Sitemap Generator",
+            "Google Sitemap Generator",
+            "Keywords for Categories",
+            "Google Sitemap Generator",
+            "Changelog - May 2026"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-19",
+          "rank_at_5": 1,
+          "latency_ms": 148.93,
+          "top": [
+            "Domain Manager",
+            "Settings » Domain Manager",
+            "How to Connect a Domain to a Brilliant Directories Website",
+            "Emails » Email Accounts",
+            "Settings » Domain Manager"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-20",
+          "rank_at_5": 2,
+          "latency_ms": 154.76,
+          "top": [
+            "Admin Accounts » Invite Admin +",
+            "Admin Accounts",
+            "Admin Accounts » Invite Admin +",
+            "05/26/17 - Software Updates",
+            "Changelog - May 2017"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": 6
+        },
+        {
+          "id": "kbr-21",
+          "rank_at_5": null,
+          "latency_ms": 163.17,
+          "top": [
+            "Settings » Text Labels",
+            "Settings » General Settings » Search Settings",
+            "How To Edit/Change Default Language of Websites",
+            "Custom Content Text Editor - Call To Action",
+            "Settings » Advanced Settings"
+          ],
+          "vector_candidate_rank": 5,
+          "keyword_candidate_rank": 110
+        },
+        {
+          "id": "kbr-22",
+          "rank_at_5": null,
+          "latency_ms": 162.13,
+          "top": [
+            "Developer Hub » Image Settings » Member Post Types - Multiple Photos",
+            "Developer Hub » Image Settings » Profile Photos, Logos & Cover",
+            "Developer Hub » Image Settings » Member Post Types - Single Photo",
+            "API Reference - Image Settings",
+            "Developer Hub » Image Settings » Member Post Types - Multiple Photos"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": 34
+        },
+        {
+          "id": "kbr-23",
+          "rank_at_5": 1,
+          "latency_ms": 154.3,
+          "top": [
+            "301 Redirects",
+            "Understanding the Impact of Updating a Brilliant Directories Website Domain",
+            "301 Redirects",
+            "Checklist when Changing the Domain of a Live Website",
+            "301 Redirects"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-24",
+          "rank_at_5": 3,
+          "latency_ms": 117.31,
+          "top": [
+            "Daily Website Backups",
+            "Billing Reminder Email Settings",
+            "14-Day Website Backups",
+            "Billing Reminder Email Settings",
+            "Brilliant Directories Changelog: Weekly Software Updates"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": null
+        }
+      ]
+    },
+    "final-dev": {
+      "snapshot_sha256": "008bd79b536feebd5a0c7fb69e1d02060e33bf1acc5f11c4efc69d8e82993554",
+      "labels_sha256": "08877e3e536d2ed7e22786b587afc5a78cc42eb79ba5de293a4da1298e44e41f",
+      "corpus": {
+        "documents": 1712,
+        "chunks": 2775,
+        "embeddings": 2775
+      },
+      "cases": 24,
+      "recall_at_5": 0.8333333333333334,
+      "mrr_at_5": 0.6611111111111111,
+      "latency_ms": {
+        "median": 1743.06,
+        "p95": 2954.95
+      },
+      "results": [
+        {
+          "id": "kbr-01",
+          "rank_at_5": 1,
+          "latency_ms": 2954.95,
+          "top": [
+            "Search Members",
+            "My Members » Search Members Overview",
+            "Admin Activity Tracking",
+            "How To Add Members Manually Via The Admin",
+            "Changelog - March 2024"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": 3
+        },
+        {
+          "id": "kbr-02",
+          "rank_at_5": 2,
+          "latency_ms": 2293.58,
+          "top": [
+            "How to Structure and Maximize Value Across 3 Member Tiers",
+            "Membership Plans",
+            "Create Custom Checkout And Sign Up Forms",
+            "Settings » Advanced Settings » Sign Ups & Billing",
+            "How to Prevent and Minimize Unwanted (spam) Sign Ups to Free Membership Plans"
+          ],
+          "vector_candidate_rank": 3,
+          "keyword_candidate_rank": null
+        },
+        {
+          "id": "kbr-03",
+          "rank_at_5": null,
+          "latency_ms": 2211.16,
+          "top": [
+            "How to Update Member Data Using API: Google Sheets Example",
+            "Zapier API Actions: Create New User (Google Sheets Example)",
+            "How to Update Lead Data Using API: Google Sheets Example",
+            "Export Member Data",
+            "No-Code API Workflows (Zapier, Pabbly & Others)"
+          ],
+          "vector_candidate_rank": 92,
+          "keyword_candidate_rank": null
+        },
+        {
+          "id": "kbr-04",
+          "rank_at_5": 1,
+          "latency_ms": 2460.35,
+          "top": [
+            "Forms Inbox",
+            "Emails » Forms Inbox",
+            "Toolbox » Forms Inbox » Contact Us Form",
+            "Emails » Newsletter Overview",
+            "Edit Form Settings » Submission Settings"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 4
+        },
+        {
+          "id": "kbr-05",
+          "rank_at_5": 1,
+          "latency_ms": 2146.66,
+          "top": [
+            "View Contacts",
+            "API Reference - Unsubscribed",
+            "Email Outbox",
+            "Unsubscribing from the Newsletter",
+            "Emails » Newsletter Overview"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-06",
+          "rank_at_5": 3,
+          "latency_ms": 1869.67,
+          "top": [
+            "Emails » Email Templates » New Email Template",
+            "API Reference - Email Templates",
+            "Email Templates",
+            "Managing and Editing Email Templates",
+            "Emails » Compose Emails"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": null
+        },
+        {
+          "id": "kbr-07",
+          "rank_at_5": 2,
+          "latency_ms": 1972.27,
+          "top": [
+            "Emails » Send Newsletter » New Email Newsletter",
+            "Send Newsletter",
+            "Emails » Newsletter Overview",
+            "API Reference - Email Campaigns",
+            "Quick Create Wizard - Create Newsletter"
+          ],
+          "vector_candidate_rank": 3,
+          "keyword_candidate_rank": 8
+        },
+        {
+          "id": "kbr-08",
+          "rank_at_5": 5,
+          "latency_ms": 1336.74,
+          "top": [
+            "Emails » Email Accounts",
+            "Settings » Domain Manager » Mailboxes and Email Routing",
+            "Manage Your Website's Email Accounts With Microsoft 365",
+            "How To Setup A Third Party Email Application To Access The Email Accounts",
+            "Email Accounts"
+          ],
+          "vector_candidate_rank": 4,
+          "keyword_candidate_rank": 6
+        },
+        {
+          "id": "kbr-09",
+          "rank_at_5": null,
+          "latency_ms": 2423.41,
+          "top": [
+            "Quick Create Wizard - Create Web Page",
+            "Content » Web Page Builder",
+            "How To Edit The SEO Settings Of Dynamic (Search Results) Pages",
+            "How to Turn Posts and Post Categories Search Results Pages into Static Pages",
+            "Webpage Builder: Page Details Tab & Page Options Tab"
+          ],
+          "vector_candidate_rank": 17,
+          "keyword_candidate_rank": 68
+        },
+        {
+          "id": "kbr-10",
+          "rank_at_5": 1,
+          "latency_ms": 1266.33,
+          "top": [
+            "Member Reviews",
+            "Advanced Post Moderation",
+            "Reply to Member Reviews",
+            "Reviews with Photos",
+            "Star Ratings For Posts"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": null
+        },
+        {
+          "id": "kbr-11",
+          "rank_at_5": 1,
+          "latency_ms": 1696.53,
+          "top": [
+            "Media Manager",
+            "Email Templates",
+            "My Content » Media Manager",
+            "Premium Content Blocks",
+            "Emails » Email Templates » New Email Template"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 13
+        },
+        {
+          "id": "kbr-12",
+          "rank_at_5": 1,
+          "latency_ms": 1373.12,
+          "top": [
+            "Transaction History",
+            "Finance » Transaction History",
+            "How To Download Invoices",
+            "Admin Dashboard Modules",
+            "Manual Billing Management - Accept Cash, Bank Transfers, or Unsupported Payment Gateways"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 4
+        },
+        {
+          "id": "kbr-13",
+          "rank_at_5": 3,
+          "latency_ms": 3653.76,
+          "top": [
+            "Finance » Payment Gateways » Additional Settings » Billing Address Countries",
+            "How to Limit Signups to One Country (UK example)",
+            "Payment Settings",
+            "Edit Checkout Pages: Translate Billing Country or State Fields Dropdown",
+            "08/07/20 - Software Updates"
+          ],
+          "vector_candidate_rank": 3,
+          "keyword_candidate_rank": 14
+        },
+        {
+          "id": "kbr-14",
+          "rank_at_5": 1,
+          "latency_ms": 1808.7,
+          "top": [
+            "Widget Manager",
+            "Menu Manager",
+            "How to Locate Widgets, Sidebars, Menus, and Forms Via Admin Bar",
+            "Toolbox » Form Manager",
+            "Changelog - February 2018"
+          ],
+          "vector_candidate_rank": 20,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-15",
+          "rank_at_5": null,
+          "latency_ms": 1699.72,
+          "top": [
+            "Homepage Hero Divider Code - HTML Snippet of Homepage Hero Divider Code with Icons",
+            "Custom Content Text Editor - Call To Action",
+            "Settings » Design Settings » Banner Ads",
+            "Adding SEO & Content To A Specific Member Search Results Page - Turn Dynamic Pages Into Static Pages",
+            "Design Settings » Homepage » Search Box Design"
+          ],
+          "vector_candidate_rank": 21,
+          "keyword_candidate_rank": 6
+        },
+        {
+          "id": "kbr-16",
+          "rank_at_5": 1,
+          "latency_ms": 2139.73,
+          "top": [
+            "Menu Manager",
+            "Guide 6. How to Edit Main Menu & Dropdown Links",
+            "Design Settings",
+            "Toolbox » Menu Manager",
+            "Settings » Design Settings Index"
+          ],
+          "vector_candidate_rank": 3,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-17",
+          "rank_at_5": 1,
+          "latency_ms": 1671.25,
+          "top": [
+            "Form Manager",
+            "Toolbox » Form Manager",
+            "How to Identify Forms in the Frontend via the Admin Bar",
+            "Default Form Types",
+            "How To Customize a Form"
+          ],
+          "vector_candidate_rank": 7,
+          "keyword_candidate_rank": 9
+        },
+        {
+          "id": "kbr-18",
+          "rank_at_5": 1,
+          "latency_ms": 1458.29,
+          "top": [
+            "Google Sitemap Generator",
+            "Google Sitemap Generator",
+            "Robots File",
+            "Manage Add-Ons",
+            "Keywords for Categories"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-19",
+          "rank_at_5": 1,
+          "latency_ms": 776.37,
+          "top": [
+            "Domain Manager",
+            "Settings » Domain Manager",
+            "Settings » Domain Manager » Emails and Sender Authentication",
+            "cPanel Dashboard",
+            "How to Connect a Domain to a Brilliant Directories Website"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-20",
+          "rank_at_5": 2,
+          "latency_ms": 954.89,
+          "top": [
+            "Admin Accounts » Invite Admin +",
+            "Admin Accounts",
+            "Changelog - May 2025",
+            "What The Brilliant Directories Support Team Can Help With",
+            "Finding Support & Help in The Admin Area"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": 6
+        },
+        {
+          "id": "kbr-21",
+          "rank_at_5": null,
+          "latency_ms": 680.25,
+          "top": [
+            "Settings » Text Labels",
+            "How To Edit/Change Default Language of Websites",
+            "Edit Checkout Pages: Titles, Text & Language",
+            "Custom Content Text Editor - Call To Action",
+            "Edit Checkout Pages: Overview"
+          ],
+          "vector_candidate_rank": 5,
+          "keyword_candidate_rank": 110
+        },
+        {
+          "id": "kbr-22",
+          "rank_at_5": 1,
+          "latency_ms": 1786.4,
+          "top": [
+            "Image Settings",
+            "Developer Hub » Image Settings",
+            "API Reference - Image Settings",
+            "Developer Hub » Image Settings » Profile Photos, Logos & Cover",
+            "Developer Hub » Image Settings » Member Post Types - Multiple Photos"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": 34
+        },
+        {
+          "id": "kbr-23",
+          "rank_at_5": 1,
+          "latency_ms": 1224.22,
+          "top": [
+            "301 Redirects",
+            "301 Redirects",
+            "Understanding the Impact of Updating a Brilliant Directories Website Domain",
+            "Checklist when Changing the Domain of a Live Website",
+            "URL Forwarding or Redirects using Cloudflare Rules"
+          ],
+          "vector_candidate_rank": 1,
+          "keyword_candidate_rank": 1
+        },
+        {
+          "id": "kbr-24",
+          "rank_at_5": 2,
+          "latency_ms": 1176.31,
+          "top": [
+            "Daily Website Backups",
+            "14-Day Website Backups",
+            "Refresh Live Website",
+            "Clone My Website",
+            "Auto-Recurring Events"
+          ],
+          "vector_candidate_rank": 2,
+          "keyword_candidate_rank": null
+        }
+      ]
+    },
+    "original-held": {
+      "snapshot_sha256": "008bd79b536feebd5a0c7fb69e1d02060e33bf1acc5f11c4efc69d8e82993554",
+      "labels_sha256": "6d5c7a1fc11230ec3147dafa6300bbbc9fe8d1d665f8eb7a9202da19b0eae356",
+      "corpus": {
+        "documents": 1712,
+        "chunks": 2775,
+        "embeddings": 2775
+      },
+      "cases": 24,
+      "recall_at_5": 0.875,
+      "mrr_at_5": 0.6840277777777778,
+      "latency_ms": {
+        "median": 171.46,
+        "p95": 201.74
+      },
+      "results": [
+        {
+          "id": "hold-01",
+          "rank_at_5": null,
+          "latency_ms": 148.08
+        },
+        {
+          "id": "hold-02",
+          "rank_at_5": 1,
+          "latency_ms": 131.54
+        },
+        {
+          "id": "hold-03",
+          "rank_at_5": null,
+          "latency_ms": 127.78
+        },
+        {
+          "id": "hold-04",
+          "rank_at_5": 1,
+          "latency_ms": 160.42
+        },
+        {
+          "id": "hold-05",
+          "rank_at_5": 1,
+          "latency_ms": 182.06
+        },
+        {
+          "id": "hold-06",
+          "rank_at_5": 1,
+          "latency_ms": 162.04
+        },
+        {
+          "id": "hold-07",
+          "rank_at_5": 1,
+          "latency_ms": 186.57
+        },
+        {
+          "id": "hold-08",
+          "rank_at_5": 1,
+          "latency_ms": 188.85
+        },
+        {
+          "id": "hold-09",
+          "rank_at_5": null,
+          "latency_ms": 161.54
+        },
+        {
+          "id": "hold-10",
+          "rank_at_5": 2,
+          "latency_ms": 146.99
+        },
+        {
+          "id": "hold-11",
+          "rank_at_5": 4,
+          "latency_ms": 138.01
+        },
+        {
+          "id": "hold-12",
+          "rank_at_5": 1,
+          "latency_ms": 195.82
+        },
+        {
+          "id": "hold-13",
+          "rank_at_5": 1,
+          "latency_ms": 170.93
+        },
+        {
+          "id": "hold-14",
+          "rank_at_5": 2,
+          "latency_ms": 149.75
+        },
+        {
+          "id": "hold-15",
+          "rank_at_5": 1,
+          "latency_ms": 141.03
+        },
+        {
+          "id": "hold-16",
+          "rank_at_5": 3,
+          "latency_ms": 201.74
+        },
+        {
+          "id": "hold-17",
+          "rank_at_5": 1,
+          "latency_ms": 209.83
+        },
+        {
+          "id": "hold-18",
+          "rank_at_5": 2,
+          "latency_ms": 194.33
+        },
+        {
+          "id": "hold-19",
+          "rank_at_5": 2,
+          "latency_ms": 200.35
+        },
+        {
+          "id": "hold-20",
+          "rank_at_5": 1,
+          "latency_ms": 199.47
+        },
+        {
+          "id": "hold-21",
+          "rank_at_5": 2,
+          "latency_ms": 171.99
+        },
+        {
+          "id": "hold-22",
+          "rank_at_5": 3,
+          "latency_ms": 200.21
+        },
+        {
+          "id": "hold-23",
+          "rank_at_5": 1,
+          "latency_ms": 154.92
+        },
+        {
+          "id": "hold-24",
+          "rank_at_5": 1,
+          "latency_ms": 186.52
+        }
+      ]
+    },
+    "final-held": {
+      "snapshot_sha256": "008bd79b536feebd5a0c7fb69e1d02060e33bf1acc5f11c4efc69d8e82993554",
+      "labels_sha256": "6d5c7a1fc11230ec3147dafa6300bbbc9fe8d1d665f8eb7a9202da19b0eae356",
+      "corpus": {
+        "documents": 1712,
+        "chunks": 2775,
+        "embeddings": 2775
+      },
+      "cases": 24,
+      "recall_at_5": 0.9166666666666666,
+      "mrr_at_5": 0.8472222222222222,
+      "latency_ms": {
+        "median": 1099.07,
+        "p95": 2476.91
+      },
+      "results": [
+        {
+          "id": "hold-01",
+          "rank_at_5": null,
+          "latency_ms": 31703.38
+        },
+        {
+          "id": "hold-02",
+          "rank_at_5": 1,
+          "latency_ms": 2476.91
+        },
+        {
+          "id": "hold-03",
+          "rank_at_5": null,
+          "latency_ms": 1214.87
+        },
+        {
+          "id": "hold-04",
+          "rank_at_5": 1,
+          "latency_ms": 1147.0
+        },
+        {
+          "id": "hold-05",
+          "rank_at_5": 1,
+          "latency_ms": 862.84
+        },
+        {
+          "id": "hold-06",
+          "rank_at_5": 1,
+          "latency_ms": 820.7
+        },
+        {
+          "id": "hold-07",
+          "rank_at_5": 1,
+          "latency_ms": 991.39
+        },
+        {
+          "id": "hold-08",
+          "rank_at_5": 1,
+          "latency_ms": 1242.93
+        },
+        {
+          "id": "hold-09",
+          "rank_at_5": 3,
+          "latency_ms": 992.83
+        },
+        {
+          "id": "hold-10",
+          "rank_at_5": 1,
+          "latency_ms": 1467.57
+        },
+        {
+          "id": "hold-11",
+          "rank_at_5": 2,
+          "latency_ms": 1230.44
+        },
+        {
+          "id": "hold-12",
+          "rank_at_5": 1,
+          "latency_ms": 2302.2
+        },
+        {
+          "id": "hold-13",
+          "rank_at_5": 1,
+          "latency_ms": 891.96
+        },
+        {
+          "id": "hold-14",
+          "rank_at_5": 1,
+          "latency_ms": 569.1
+        },
+        {
+          "id": "hold-15",
+          "rank_at_5": 1,
+          "latency_ms": 764.3
+        },
+        {
+          "id": "hold-16",
+          "rank_at_5": 1,
+          "latency_ms": 1390.2
+        },
+        {
+          "id": "hold-17",
+          "rank_at_5": 1,
+          "latency_ms": 1115.72
+        },
+        {
+          "id": "hold-18",
+          "rank_at_5": 2,
+          "latency_ms": 1529.21
+        },
+        {
+          "id": "hold-19",
+          "rank_at_5": 1,
+          "latency_ms": 1579.81
+        },
+        {
+          "id": "hold-20",
+          "rank_at_5": 1,
+          "latency_ms": 406.1
+        },
+        {
+          "id": "hold-21",
+          "rank_at_5": 1,
+          "latency_ms": 526.65
+        },
+        {
+          "id": "hold-22",
+          "rank_at_5": 1,
+          "latency_ms": 888.82
+        },
+        {
+          "id": "hold-23",
+          "rank_at_5": 1,
+          "latency_ms": 389.01
+        },
+        {
+          "id": "hold-24",
+          "rank_at_5": 1,
+          "latency_ms": 1082.42
+        }
+      ]
+    },
+    "warm-held": {
+      "snapshot_sha256": "008bd79b536feebd5a0c7fb69e1d02060e33bf1acc5f11c4efc69d8e82993554",
+      "labels_sha256": "6d5c7a1fc11230ec3147dafa6300bbbc9fe8d1d665f8eb7a9202da19b0eae356",
+      "corpus": {
+        "documents": 1712,
+        "chunks": 2775,
+        "embeddings": 2775
+      },
+      "cases": 24,
+      "recall_at_5": 0.9166666666666666,
+      "mrr_at_5": 0.8472222222222222,
+      "latency_ms": {
+        "median": 228.93,
+        "p95": 1138.11
+      },
+      "results": [
+        {
+          "id": "hold-01",
+          "rank_at_5": null,
+          "latency_ms": 1691.36
+        },
+        {
+          "id": "hold-02",
+          "rank_at_5": 1,
+          "latency_ms": 195.51
+        },
+        {
+          "id": "hold-03",
+          "rank_at_5": null,
+          "latency_ms": 199.61
+        },
+        {
+          "id": "hold-04",
+          "rank_at_5": 1,
+          "latency_ms": 188.42
+        },
+        {
+          "id": "hold-05",
+          "rank_at_5": 1,
+          "latency_ms": 250.67
+        },
+        {
+          "id": "hold-06",
+          "rank_at_5": 1,
+          "latency_ms": 387.76
+        },
+        {
+          "id": "hold-07",
+          "rank_at_5": 1,
+          "latency_ms": 204.74
+        },
+        {
+          "id": "hold-08",
+          "rank_at_5": 1,
+          "latency_ms": 220.66
+        },
+        {
+          "id": "hold-09",
+          "rank_at_5": 3,
+          "latency_ms": 189.26
+        },
+        {
+          "id": "hold-10",
+          "rank_at_5": 1,
+          "latency_ms": 183.38
+        },
+        {
+          "id": "hold-11",
+          "rank_at_5": 2,
+          "latency_ms": 180.63
+        },
+        {
+          "id": "hold-12",
+          "rank_at_5": 1,
+          "latency_ms": 202.29
+        },
+        {
+          "id": "hold-13",
+          "rank_at_5": 1,
+          "latency_ms": 215.7
+        },
+        {
+          "id": "hold-14",
+          "rank_at_5": 1,
+          "latency_ms": 209.88
+        },
+        {
+          "id": "hold-15",
+          "rank_at_5": 1,
+          "latency_ms": 1138.11
+        },
+        {
+          "id": "hold-16",
+          "rank_at_5": 1,
+          "latency_ms": 281.63
+        },
+        {
+          "id": "hold-17",
+          "rank_at_5": 1,
+          "latency_ms": 438.2
+        },
+        {
+          "id": "hold-18",
+          "rank_at_5": 2,
+          "latency_ms": 314.33
+        },
+        {
+          "id": "hold-19",
+          "rank_at_5": 1,
+          "latency_ms": 269.85
+        },
+        {
+          "id": "hold-20",
+          "rank_at_5": 1,
+          "latency_ms": 237.2
+        },
+        {
+          "id": "hold-21",
+          "rank_at_5": 1,
+          "latency_ms": 186.94
+        },
+        {
+          "id": "hold-22",
+          "rank_at_5": 1,
+          "latency_ms": 330.22
+        },
+        {
+          "id": "hold-23",
+          "rank_at_5": 1,
+          "latency_ms": 363.28
+        },
+        {
+          "id": "hold-24",
+          "rank_at_5": 1,
+          "latency_ms": 655.51
+        }
+      ]
+    }
+  },
+  "synthetic_certification_replay": {
+    "protocol": "synthetic fixture replay with predetermined evidence selectors and scope actions",
+    "cases": 20,
+    "answer_or_abstention_correct": 20,
+    "citations_correct": 15,
+    "citation_cases": 15,
+    "scope_correct": 20,
+    "details": [
+      {
+        "id": "p7-logo",
+        "expected_answer": false,
+        "answer_or_abstention_correct": true,
+        "citation_correct": false,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-tiers",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-reviews",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-export",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-form",
+        "expected_answer": false,
+        "answer_or_abstention_correct": true,
+        "citation_correct": false,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-menu",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-footer",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-theme",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-domain",
+        "expected_answer": false,
+        "answer_or_abstention_correct": true,
+        "citation_correct": false,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-labels",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-uploads",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-contact",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-events",
+        "expected_answer": false,
+        "answer_or_abstention_correct": true,
+        "citation_correct": false,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-widgets",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-redirect",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-sidebar",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-campaign",
+        "expected_answer": false,
+        "answer_or_abstention_correct": true,
+        "citation_correct": false,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-template",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-backup",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      },
+      {
+        "id": "p7-static",
+        "expected_answer": true,
+        "answer_or_abstention_correct": true,
+        "citation_correct": true,
+        "deterministic_scope_correct": true
+      }
+    ]
+  },
+  "synthetic_inbox_feedback_ablation": {
+    "protocol": "fixed synthetic model outputs; local feedback-policy ablation",
+    "measures": [
+      {
+        "prompt_version": "brilliant-directories-v1.0",
+        "cases": 20,
+        "correct_drafts": 10,
+        "unsupported_drafts": 10,
+        "abstentions": 0
+      },
+      {
+        "prompt_version": "brilliant-directories-v1.1",
+        "cases": 20,
+        "correct_drafts": 10,
+        "unsupported_drafts": 0,
+        "abstentions": 10
+      }
+    ]
+  },
+  "live_text_preflights": {
+    "answer": {
+      "task": "answer",
+      "planned_per_provider": 20,
+      "live_requests": 0,
+      "blockers": [
+        "Preflight requirements for hosted execution were not met"
+      ]
+    },
+    "classification": {
+      "task": "classification",
+      "planned_per_provider": 20,
+      "live_requests": 0,
+      "blockers": [
+        "Preflight requirements for hosted execution were not met"
+      ]
+    },
+    "draft": {
+      "task": "draft",
+      "planned_per_provider": 20,
+      "live_requests": 0,
+      "blockers": [
+        "Preflight requirements for hosted execution were not met"
+      ]
+    },
+    "meeting": {
+      "task": "meeting",
+      "planned_per_provider": 20,
+      "live_requests": 0,
+      "blockers": [
+        "Preflight requirements for hosted execution were not met"
+      ]
+    },
+    "feedback": {
+      "task": "feedback",
+      "planned_per_provider": 40,
+      "live_requests": 0,
+      "blockers": [
+        "Preflight requirements for hosted execution were not met"
+      ]
+    }
+  },
+  "live_image_processing": {
+    "as_of_utc_day": "2026-12-13",
+    "new_descriptions": 2,
+    "daily_attempts": 3,
+    "completed_document_image_references": {
+      "described": 3,
+      "deferred": 2,
+      "pending": 14453
+    }
+  }
+}

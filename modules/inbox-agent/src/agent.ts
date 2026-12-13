@@ -93,7 +93,24 @@ export function promptRevision(category: string) {
   return {
     id: basePromptVersion + "." + (rows[0]?.revision ?? 0),
     guidance: [...new Set(rows.map(row => guidance[row.edit_type]).filter(Boolean))].join(" "),
+    requireTopicMatch: rows.some(row => row.edit_type === "fact" || row.edit_type === "citation"),
   };
+}
+
+const commonWords = new Set(["how", "where", "what", "when", "which", "can", "could", "does", "the", "with",
+  "and", "for", "you", "your", "this", "from", "directory", "brilliant", "directories"]);
+
+function topicTerms(text: string) {
+  return new Set((text.toLowerCase().match(/[a-z0-9]+/g) ?? [])
+    .filter(word => word.length >= 3 && !commonWords.has(word))
+    .map(word => word.length > 4 ? word.replace(/s$/, "") : word));
+}
+
+function coversTopic(query: string, quote: string) {
+  const asked = topicTerms(query);
+  const supported = topicTerms(quote);
+  const common = [...asked].filter(term => supported.has(term)).length;
+  return asked.size > 0 && common >= Math.min(2, asked.size);
 }
 
 export async function ground(classification: Classification, revision: ReturnType<typeof promptRevision>,
@@ -126,7 +143,8 @@ export async function ground(classification: Classification, revision: ReturnTyp
   const selected = await complete("draft", draftingPrompt + " " + revision.guidance,
     { question: query, excerpts }, selectionSchema, provider, revision.id);
   if (selected.source === null || !excerpts[selected.source]?.includes(selected.quote) ||
-      unsafe.test(selected.quote) || sensitive.test(selected.quote)) return fallback;
+      unsafe.test(selected.quote) || sensitive.test(selected.quote) ||
+      (revision.requireTopicMatch && !coversTopic(query, selected.quote))) return fallback;
   const source = passages[selected.source];
   const opening = category === "request" ? "Thanks for reaching out. Here’s where to start." : "Thanks for your question.";
   return {

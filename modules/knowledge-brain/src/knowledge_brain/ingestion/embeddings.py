@@ -1,12 +1,12 @@
 """Local sentence-transformer embeddings with batch processing and caching."""
+import asyncio
 import hashlib
-import json
 import logging
 import os
-import pickle
+import tempfile
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 import numpy as np
 from sentence_transformers import SentenceTransformer
@@ -29,31 +29,36 @@ class EmbeddingCache:
         self._load()
 
     def _cache_path(self, text_hash: str) -> Path:
-        return self.cache_dir / f"{text_hash}.pkl"
+        return self.cache_dir / f"{text_hash}.npy"
 
     def _load(self):
-        """Load cached embeddings from disk."""
-        try:
-            for cache_file in self.cache_dir.glob("*.pkl"):
-                try:
-                    with open(cache_file, "rb") as f:
-                        data = pickle.load(f)
-                        text_hash = cache_file.stem
-                        self._cache[text_hash] = data
-                        self._access_order.append(text_hash)
-                except Exception as e:
-                    logger.warning(f"Failed to load cache file {cache_file}: {e}")
-        except Exception as e:
-            logger.warning(f"Failed to load embedding cache: {e}")
+        # Legacy pickle files are deliberately ignored. SQLite embeddings are independent.
+        for path in sorted(self.cache_dir.glob("*.npy"), key=lambda item: item.name)[:self.max_size]:
+            try:
+                if not path.is_file() or path.stat().st_size > 65536:
+                    continue
+                data = np.load(path, allow_pickle=False)
+                if isinstance(data, np.ndarray) and data.dtype == np.float32 and data.ndim == 1 and np.all(np.isfinite(data)):
+                    self._cache[path.stem] = data
+                    self._access_order.append(path.stem)
+                elif hasattr(data, "close"):
+                    data.close()
+            except (OSError, ValueError, EOFError):
+                logger.warning("Ignoring an invalid embedding cache entry")
 
     def _save(self, text_hash: str, embedding: np.ndarray):
-        """Save embedding to disk."""
+        cache_path = self._cache_path(text_hash)
+        temporary_path = None
         try:
-            cache_path = self._cache_path(text_hash)
-            with open(cache_path, "wb") as f:
-                pickle.dump(embedding, f)
-        except Exception as e:
-            logger.warning(f"Failed to save cache for {text_hash}: {e}")
+            with tempfile.NamedTemporaryFile(dir=self.cache_dir, delete=False) as temp:
+                temporary_path = Path(temp.name)
+                np.save(temp, embedding, allow_pickle=False)
+            os.replace(temporary_path, cache_path)
+        except OSError:
+            logger.warning("Unable to update an embedding cache entry")
+        finally:
+            if temporary_path:
+                temporary_path.unlink(missing_ok=True)
 
     def get(self, text: str) -> Optional[np.ndarray]:
         """Get cached embedding for text."""
@@ -112,7 +117,8 @@ class LocalEmbedder:
         if cache_dir is None:
             cache_dir = Path(settings.knowledge_brain_db_path).parent / "embedding_cache"
 
-        self.cache = EmbeddingCache(cache_dir)
+        namespace = hashlib.sha256(model_name.encode()).hexdigest()[:16]
+        self.cache = EmbeddingCache(cache_dir / namespace)
         self._model: Optional[SentenceTransformer] = None
         self._model_lock = threading.Lock()
         self._embedding_dim: Optional[int] = None
@@ -143,7 +149,7 @@ class LocalEmbedder:
 
         # Check cache first
         cached = self.cache.get_batch(texts)
-        to_encode = [t for t in texts if t not in cached]
+        to_encode = list(dict.fromkeys(t for t in texts if t not in cached))
 
         if to_encode:
             model = self._load_model()
@@ -195,8 +201,3 @@ async def embed_chunks_async(chunks: list[str]) -> np.ndarray:
     embedder = get_embedder()
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, embedder.encode, chunks)
-
-
-import asyncio
-import hashlib
-import threading

@@ -13,6 +13,7 @@ from PIL import Image, UnidentifiedImageError
 from ai_assistant_shared.config import get_settings
 from ai_assistant_shared.db import get_db
 from ai_assistant_shared.model_policy import ModelLimitError
+from ai_assistant_shared.security import detect_prompt_injection
 from .crawl_jobs import HOST, exclusive_job
 from .images import ImageCache, ImageData
 from .embeddings import get_embedder
@@ -123,7 +124,7 @@ async def process_images(registry, *, limit=12, document_id=None):
                 _mark(path,item,"deferred",reason="Gemini vision was unavailable or quota-limited",digest=digest)
                 break
             description = result.content.strip()[:800]
-            if not description:
+            if not description or detect_prompt_injection(description).detected:
                 _mark(path,item,"failed",reason="Gemini returned no usable description",digest=digest)
                 counts["failed"] += 1
                 continue
