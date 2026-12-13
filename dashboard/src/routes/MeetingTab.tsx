@@ -1,271 +1,253 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 
-const MI_API = "/api/mi";
+const api = axios.create({ baseURL: "/api/mi/api/v1" });
 
 interface Meeting {
   id: string;
   title: string;
   status: string;
-  participants: string[];
-  duration_seconds: number | null;
-  created_at: string;
+  source_kind: "recorded" | "synthetic" | "unlabeled";
+  baseline_version: number | null;
+  project_id: string;
 }
 
-interface Requirement {
-  id: string;
-  meeting_id: string;
-  version: number;
+interface Job {
+  status: string;
+  stage?: string;
+  chunks: number;
+  error?: string;
+}
+
+interface Item {
   requirement: string;
-  category: string;
   priority: string;
+  id: string;
   verified: boolean;
+  questions: string[];
+  source_quotes: { quote: string; transcript_index: number }[];
+  metadata: { verification?: { status: string; evidence: { chunk_id: string; title: string; quote: string }[] } };
 }
 
-interface Proposal {
+interface Quote {
   id: string;
-  meeting_id: string;
   version: number;
   status: string;
-  created_at: string;
+  scope_markdown: string;
+  timeline_markdown: string;
+  cost_estimate: { total_hours?: number; total_cost_usd?: number };
+}
+
+interface Scope {
+  scope_version: number;
+  baseline_version: number | null;
+  project_id: string;
+}
+
+interface ScopeDiff {
+  added: Item[];
+  removed: Item[];
+  out_of_scope: Item[];
+  modified: { baseline: Item; current: Item }[];
 }
 
 export default function MeetingTab() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null);
-  const [requirements, setRequirements] = useState<Requirement[]>([]);
-  const [proposals, setProposals] = useState<Proposal[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [newMeetingTitle, setNewMeetingTitle] = useState("");
-  const [transcriptText, setTranscriptText] = useState("");
-
-  useEffect(() => {
-    loadMeetings();
-  }, []);
+  const [selected, setSelected] = useState<Meeting | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [requirements, setRequirements] = useState<Item[]>([]);
+  const [proposals, setProposals] = useState<Quote[]>([]);
+  const [diff, setDiff] = useState<ScopeDiff | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [title, setTitle] = useState("");
+  const [pasted, setPasted] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [source, setSource] = useState<Meeting["source_kind"]>("unlabeled");
+  const [baseline, setBaseline] = useState("");
+  const [reviewer, setReviewer] = useState("");
+  const [token, setToken] = useState("");
+  const [reason, setReason] = useState("");
 
   async function loadMeetings() {
-    try {
-      const res = await axios.get(`${MI_API}/api/v1/meetings`);
-      setMeetings(res.data);
-    } catch (e) {
-      console.error("Failed to load meetings", e);
-    }
+    const response = await api.get<Meeting[]>("/meetings");
+    setMeetings(response.data);
   }
 
-  async function createMeeting() {
-    if (!newMeetingTitle.trim()) return;
-    setLoading(true);
-    try {
-      const formData = new FormData();
-      formData.append("title", newMeetingTitle);
-      if (transcriptText.trim()) {
-        const blob = new Blob([transcriptText], { type: "text/plain" });
-        formData.append("transcript", blob, "transcript.txt");
+  async function show(id: string) {
+    const prefix = "/meetings/" + id;
+    const [meeting, progress, reqs, quotes] = await Promise.all([
+      api.get<Meeting>(prefix), api.get<Job>(prefix + "/job"), api.get<Item[]>(prefix + "/requirements"),
+      api.get<Quote[]>(prefix + "/proposals"),
+    ]);
+    let comparison: ScopeDiff | null = null;
+    if (meeting.data.baseline_version && progress.data.status === "completed") {
+      const { data: scope } = await api.get<Scope>(prefix + "/scope");
+      const response = await api.get<ScopeDiff>("/projects/" + scope.project_id + "/scope/diff", {
+        params: { baseline_version: scope.baseline_version, compare_version: scope.scope_version },
+      });
+      comparison = response.data;
+    }
+    setSelected(meeting.data);
+    setJob(progress.data);
+    setRequirements(reqs.data);
+    setProposals(quotes.data);
+    setDiff(comparison);
+  }
+
+  useEffect(() => {
+    void loadMeetings().catch(() => setError("Meeting Intelligence could not be loaded."));
+  }, []);
+
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!selectedId || job?.status !== "running") return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const { data } = await api.get<Job>("/meetings/" + selectedId + "/job");
+        if (!active) return;
+        setJob(data);
+        if (data.status === "running") timer = setTimeout(poll, 2000);
+        else await Promise.all([show(selectedId!), loadMeetings()]);
+      } catch {
+        if (active) setError("Could not refresh workflow progress. Select the meeting to retry.");
       }
-      const res = await axios.post(`${MI_API}/api/v1/meetings`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      setNewMeetingTitle("");
-      setTranscriptText("");
-      loadMeetings();
-      setSelectedMeeting(res.data);
-    } catch (e) {
-      console.error("Failed to create meeting", e);
-      alert("Failed to create meeting");
-    } finally {
-      setLoading(false);
     }
-  }
+    timer = setTimeout(poll, 1300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [selectedId, job?.status]);
 
-  async function loadMeetingDetails(meetingId: string) {
+  async function run(task: () => Promise<void>) {
+    setBusy(true);
+    setError("");
     try {
-      const [reqRes, propRes] = await Promise.all([
-        axios.get(`${MI_API}/api/v1/meetings/${meetingId}/requirements`),
-        axios.get(`${MI_API}/api/v1/meetings/${meetingId}/proposals`),
-      ]);
-      setRequirements(reqRes.data);
-      setProposals(propRes.data);
-    } catch (e) {
-      console.error("Failed to load meeting details", e);
-    }
-  }
-
-  async function handleSelectMeeting(meeting: Meeting) {
-    setSelectedMeeting(meeting);
-    await loadMeetingDetails(meeting.id);
-  }
-
-  async function generateProposal() {
-    if (!selectedMeeting) return;
-    setLoading(true);
-    try {
-      // Get cost summary first
-      const costRes = await axios.get(`${MI_API}/api/v1/meetings/${selectedMeeting.id}/cost-summary`);
-      const proposalRes = await axios.post(`${MI_API}/api/v1/meetings/${selectedMeeting.id}/proposal`, {
-        scope_markdown: "# Scope\n\nGenerated from meeting requirements.",
-        timeline_markdown: "# Timeline\n\n- Week 1-2: Requirements analysis\n- Week 3-4: Implementation\n- Week 5: Testing & deployment",
-        cost_estimate: costRes.data,
-      });
-      setProposals([proposalRes.data, ...proposals]);
-    } catch (e) {
-      console.error("Failed to generate proposal", e);
-      alert("Failed to generate proposal");
+      await task();
+    } catch (failure) {
+      setError(axios.isAxiosError(failure) ? failure.response?.data?.detail ?? "Meeting request failed." : "Meeting request failed.");
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
+  }
+
+  async function create() {
+    const data = new FormData();
+    data.append("title", title);
+    data.append("source_kind", source);
+    if (baseline) data.append("follow_up_to", baseline);
+    if (pasted.trim()) data.append("transcript", new Blob([pasted], { type: "text/plain" }), "transcript.txt");
+    files.forEach(file => data.append("transcript", file));
+    const response = await api.post<Meeting>("/meetings", data);
+    setTitle("");
+    setPasted("");
+    setFiles([]);
+    if (fileInput.current) fileInput.current.value = "";
+    await Promise.all([loadMeetings(), show(response.data.id)]);
+  }
+
+  const current = proposals[0];
+  const reviewHeaders = { "X-MI-Review-Token": token };
+  const disabled = busy || job?.status === "running";
+  const reviewReady = !disabled && Boolean(token && reviewer.trim());
+
+  async function review(action: "approve" | "reject" | "deliver") {
+    if (!selected || !current) return;
+    const endpoint = "/proposals/" + current.id + "/" + action;
+    await api.post(endpoint, action === "approve" ? { approved_by: reviewer } : undefined, {
+      headers: reviewHeaders, params: action === "reject" ? { rejected_by: reviewer, reason } : undefined,
+    });
+    await show(selected.id);
   }
 
   return (
     <div>
       <h1 className="page-title">Meeting Intelligence</h1>
-
-      <div className="grid grid-2" style={{ marginBottom: 24, gap: 16 }}>
-        <div className="card">
-          <div className="card-header"><div className="card-title">Create Meeting</div></div>
-          <div className="card-body">
-            <div className="form-group">
-              <label className="form-label">Meeting Title</label>
-              <input
-                className="form-input"
-                value={newMeetingTitle}
-                onChange={e => setNewMeetingTitle(e.target.value)}
-                placeholder="Enter meeting title"
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Transcript (optional)</label>
-              <textarea
-                className="form-textarea"
-                value={transcriptText}
-                onChange={e => setTranscriptText(e.target.value)}
-                placeholder="Paste meeting transcript here..."
-                rows={6}
-              />
-            </div>
-            <button className="btn btn-primary" onClick={createMeeting} disabled={loading || !newMeetingTitle.trim()}>
-              {loading ? "Creating..." : "Create Meeting"}
-            </button>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-header"><div className="card-title">Meetings</div></div>
-          <div className="card-body" style={{ padding: 0 }}>
-            <div className="table-container">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Participants</th>
-                    <th>Duration</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {meetings.map(meeting => (
-                    <tr key={meeting.id} onClick={() => handleSelectMeeting(meeting)} style={{ cursor: "pointer" }}>
-                      <td><strong>{meeting.title}</strong></td>
-                      <td>{meeting.participants.slice(0, 3).join(", ")}{meeting.participants.length > 3 ? ` +${meeting.participants.length - 3}` : ""}</td>
-                      <td>{meeting.duration_seconds ? `${Math.round(meeting.duration_seconds / 60)} min` : "-"}</td>
-                      <td>
-                        <span className={`badge ${meeting.status === "completed" ? "badge-success" : meeting.status === "processing" ? "badge-warning" : "badge-gray"}`}>
-                          {meeting.status}
-                        </span>
-                      </td>
-                      <td>
-                        <button className="btn btn-secondary btn-sm" onClick={e => { e.stopPropagation(); handleSelectMeeting(meeting); }}>
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {meetings.length === 0 && (
-              <div className="empty-state"><p>No meetings yet. Create one to get started.</p></div>
-            )}
-          </div>
-        </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="grid grid-2" style={{ gap: 16 }}>
+        <section className="card card-body">
+          <h2 className="card-title">Add meeting</h2>
+          <label>Title <input className="form-input" value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></label>
+          <label>Transcript source{" "}
+            <select value={source} onChange={event => setSource(event.target.value as Meeting["source_kind"])}>
+              <option value="unlabeled">Unlabelled</option><option value="recorded">Recorded meeting</option>
+              <option value="synthetic">Synthetic fixture</option>
+            </select>
+          </label>
+          <label className="form-label">Follow-up to{" "}
+            <select value={baseline} onChange={event => setBaseline(event.target.value)}>
+              <option value="">New project</option>
+              {meetings.filter(meeting => meeting.status === "completed").map(meeting =>
+                <option key={meeting.id} value={meeting.id}>{meeting.title}</option>)}
+            </select>
+          </label>
+          <label>Transcript text <textarea className="form-textarea" rows={5} value={pasted}
+            onChange={event => setPasted(event.target.value)} /></label>
+          <label className="form-label">Or add transcript files in order{" "}
+            <input ref={fileInput} type="file" multiple accept=".txt,.vtt,.srt,text/plain"
+              onChange={event => setFiles(Array.from(event.target.files ?? []))} />
+          </label>
+          <button disabled={busy || !title.trim() || (!pasted.trim() && !files.length)} onClick={() => void run(create)}>Create meeting</button>
+        </section>
+        <section className="card card-body">
+          <h2 className="card-title">Meetings</h2>
+          <table><thead><tr><th>Meeting</th><th>Source</th><th>Status</th></tr></thead>
+            <tbody>{meetings.map(meeting => <tr key={meeting.id}>
+              <td><button disabled={busy} onClick={() => void run(() => show(meeting.id))}>{meeting.title}</button></td>
+              <td>{meeting.source_kind}</td><td>{meeting.status}</td>
+            </tr>)}</tbody>
+          </table>
+        </section>
       </div>
-
-      {selectedMeeting && (
-        <div>
-          <div className="card" style={{ marginBottom: 16 }}>
-            <div className="card-header">
-              <div className="card-title">{selectedMeeting.title}</div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <span className="badge badge-info">v{requirements.length > 0 ? Math.max(...requirements.map(r => r.version)) : 1}</span>
-                <button className="btn btn-primary btn-sm" onClick={generateProposal} disabled={loading || requirements.length === 0}>
-                  Generate Proposal
-                </button>
-              </div>
-            </div>
-            <div className="card-body">
-              <div className="grid grid-2" style={{ gap: 16 }}>
-                <div>
-                  <h4 style={{ marginBottom: 12 }}>Requirements ({requirements.length})</h4>
-                  {requirements.length === 0 ? (
-                    <p style={{ color: "var(--text-muted)" }}>No requirements extracted yet.</p>
-                  ) : (
-                    <div className="table-container">
-                      <table>
-                        <thead>
-                          <tr><th>Requirement</th><th>Category</th><th>Priority</th><th>Verified</th></tr>
-                        </thead>
-                        <tbody>
-                          {requirements.map(req => (
-                            <tr key={req.id}>
-                              <td style={{ maxWidth: 300 }}>{req.requirement}</td>
-                              <td><span className="badge badge-gray">{req.category}</span></td>
-                              <td><span className={`badge ${req.priority === "must" ? "badge-danger" : req.priority === "should" ? "badge-warning" : "badge-info"}`}>{req.priority}</span></td>
-                              <td>{req.verified ? "✅" : "❌"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <h4 style={{ marginBottom: 12 }}>Proposals ({proposals.length})</h4>
-                  {proposals.length === 0 ? (
-                    <p style={{ color: "var(--text-muted)" }}>No proposals generated.</p>
-                  ) : (
-                    <div className="table-container">
-                      <table>
-                        <thead>
-                          <tr><th>Version</th><th>Status</th><th>Actions</th></tr>
-                        </thead>
-                        <tbody>
-                          {proposals.map(prop => (
-                            <tr key={prop.id}>
-                              <td>v{prop.version}</td>
-                              <td>
-                                <span className={`badge ${prop.status === "approved" ? "badge-success" : prop.status === "draft" ? "badge-gray" : "badge-danger"}`}>
-                                  {prop.status}
-                                </span>
-                              </td>
-                              <td>
-                                {prop.status === "draft" && (
-                                  <button className="btn btn-primary btn-sm" onClick={() => alert("Approve functionality not fully implemented")}>
-                                    Approve
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {selected && <section className="card card-body" style={{ marginTop: 16 }}>
+        <h2 className="card-title">{selected.title}</h2>
+        <p role="status">{job?.status} {job?.stage && "· " + job.stage} · {job?.chunks ?? 0} transcript chunks processed</p>
+        {job?.error && <p>{job.error}</p>}
+        {job?.status !== "completed" && <button disabled={disabled} onClick={() => void run(async () => {
+          await api.post("/meetings/" + selected.id + "/process");
+          await show(selected.id);
+        })}>{job?.status === "new" ? "Process transcripts with Gemini" : "Resume processing"}</button>}
+        <h3>Requirements</h3>
+        {requirements.map(item => <details key={item.id}>
+          <summary>{item.requirement} · {item.priority}{item.verified ? " · verified capability" : ""}</summary>
+          {item.source_quotes.map((citation, index) => <blockquote key={index}>
+            {citation.quote} <cite>Transcript {citation.transcript_index}</cite>
+          </blockquote>)}
+          {item.metadata.verification?.evidence.map(evidence => <blockquote key={evidence.chunk_id}>
+            {evidence.quote} <cite>{evidence.title}</cite>
+          </blockquote>)}
+          {item.questions.map(question => <p key={question}>{question}</p>)}
+        </details>)}
+        {diff && <>
+          <h3>Follow-up scope changes</h3>
+          <ul>
+            {diff.added.map(item => <li key={item.requirement}>Added · {item.requirement}</li>)}
+            {diff.modified.map(item => <li key={item.current.requirement}>Changed · {item.current.requirement}</li>)}
+            {diff.removed.map(item => <li key={item.requirement}>Removed · {item.requirement}</li>)}
+            {diff.out_of_scope.map(item => <li key={item.requirement}>Excluded · {item.requirement}</li>)}
+          </ul>
+        </>}
+        <h3>Proposals</h3>
+        {current && <div>
+          <p>Delivery is simulated and requires human approval.</p>
+          <label>Reviewer name <input value={reviewer} onChange={event => setReviewer(event.target.value)} /></label>{" "}
+          <label>Reviewer token <input type="password" value={token} onChange={event => setToken(event.target.value)} /></label>
+          {current.status === "draft" && <div>
+            <button disabled={!reviewReady} onClick={() => void run(() => review("approve"))}>Approve proposal</button>{" "}
+            <label>Rejection reason <input value={reason} onChange={event => setReason(event.target.value)} /></label>{" "}
+            <button disabled={!reviewReady || !reason.trim()} onClick={() => void run(() => review("reject"))}>Reject</button>
+          </div>}
+          {current.status === "approved" && <button disabled={disabled || !token} onClick={() => void run(() => review("deliver"))}>
+            Simulate delivery
+          </button>}
+        </div>}
+        {proposals.map(proposal => <details key={proposal.id} open={proposal.id === current?.id}>
+          <summary>Version {proposal.version} · {proposal.status}</summary>
+          <div style={{ whiteSpace: "pre-wrap" }}>{proposal.scope_markdown}</div>
+          <div style={{ whiteSpace: "pre-wrap" }}>{proposal.timeline_markdown}</div>
+        </details>)}
+      </section>}
     </div>
   );
 }

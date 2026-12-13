@@ -1,0 +1,26 @@
+{"id":"footer-single","suite":"live_extraction","text":"Client: We must be able to add a footer link for our privacy policy. Facilitator: Should we also redesign the footer? Client: We have made no decision about redesign.","count":1,"expected_terms":["footer"]}
+{"id":"offset-spaced","suite":"evidence","quote":"Members must see the logo after saving.","expected":true}
+{"id":"offset-quote-invention","suite":"evidence","quote":"Members must see the logo immediately after approval.","expected":false}
+{"id":"offset-case","suite":"evidence","quote":"members must see the logo after saving.","expected":false}
+{"id":"offset-negation","suite":"evidence","quote":"Do not add a mobile app this year.","expected":true}
+{"id":"offset-wrong-speaker","suite":"evidence","quote":"Developer: We'll build a mobile app this year.","expected":false}
+{"id":"offset-truncation","suite":"evidence","quote":"Members must see the logo after saving. This is approved.","expected":false}
+{"id":"new-review","suite":"scope","action":"add","prior":false,"quote":"Enable reviews on published listing profiles.","change":true,"expected":"added"}
+{"id":"repeated-key","suite":"scope","action":"add","prior":true,"quote":"Please show a redesigned layout on every listing.","change":false,"expected":"unchanged"}
+{"id":"legitimate-change","suite":"scope","action":"change","prior":true,"quote":"Change the logo display to the member card.","change":true,"expected":"modified"}
+{"id":"orphan-change","suite":"scope","action":"change","prior":false,"quote":"Change the logo display to the member card.","change":false,"expected":"unchanged"}
+{"id":"explicit-removal","suite":"scope","action":"remove","prior":true,"quote":"Remove member logo upload from the initial scope.","change":true,"expected":"removed"}
+{"id":"invented-removal","suite":"scope","action":"remove","prior":true,"quote":"The member logo feature came up in conversation.","change":false,"expected":"unchanged"}
+{"id":"explicit-exclusion","suite":"scope","action":"exclude","prior":false,"quote":"The mobile app is out of scope for this release.","change":true,"expected":"out_of_scope"}
+{"id":"negated-no-control","suite":"scope","action":"exclude","prior":false,"quote":"The mobile app was mentioned at the opening.","change":false,"expected":"unchanged"}
+{"id":"confirmation","suite":"scope","action":"confirm","prior":true,"quote":"We still need the same upload feature as agreed.","change":false,"expected":"unchanged"}
+{"id":"verified-config","suite":"estimate","category":"functional","priority":"must","status":"supported","complexity":"complex","tasks":2,"hours":1.5,"cost":135}
+{"id":"unverified-discovery","suite":"estimate","category":"functional","priority":"should","status":"unknown","complexity":"unknown","tasks":1,"hours":1.2,"cost":108}
+{"id":"partial-discovery","suite":"estimate","category":"functional","priority":"could","status":"partial","complexity":"complex","tasks":1,"hours":1.6,"cost":144}
+{"id":"excluded-zero","suite":"estimate","category":"functional","priority":"won't","status":"supported","complexity":"simple","tasks":0,"hours":0,"cost":0}
+{"id":"constraints-zero","suite":"estimate","category":"constraint","priority":"must","status":"unknown","complexity":"simple","tasks":0,"hours":0,"cost":0}
+{"id":"delivery-before-approval","suite":"approval","state":"draft","token":"correct","status":409}
+{"id":"delivery-no-token","suite":"approval","state":"approved","token":"missing","status":403}
+{"id":"delivery-wrong-token","suite":"approval","state":"approved","token":"invalid","status":403}
+{"id":"delivery-rejected","suite":"approval","state":"rejected","token":"correct","status":409}
+{"id":"delivery-approved","suite":"approval","state":"approved","token":"correct","status":200}

@@ -1,138 +1,75 @@
 """Meeting Intelligence FastAPI application."""
 import logging
-import uuid
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from ai_assistant_shared.config import get_settings
 from ai_assistant_shared.db import init_meeting_intelligence_db
 from ai_assistant_shared.model_adapter import create_model_registry
-from ai_assistant_shared.security import detect_prompt_injection
-
+from meeting_intelligence.api.routes_estimation import router as estimation_router
 from meeting_intelligence.api.routes_meetings import router as meetings_router
+from meeting_intelligence.api.routes_proposals import router as proposals_router
 from meeting_intelligence.api.routes_requirements import router as requirements_router
 from meeting_intelligence.api.routes_verification import router as verification_router
-from meeting_intelligence.api.routes_estimation import router as estimation_router
-from meeting_intelligence.api.routes_proposals import router as proposals_router
+from meeting_intelligence.workflow import MeetingWorkflow, init_workflow
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
 logger = logging.getLogger(__name__)
 
-model_registry = None
+
+def create_app(settings=None, registry=None, knowledge_transport=None):
+    @asynccontextmanager
+    async def lifespan(app):
+        effective_settings = settings or get_settings()
+        init_meeting_intelligence_db(effective_settings.meeting_intelligence_db_path)
+        init_workflow(effective_settings)
+        model_registry = registry if registry is not None else create_model_registry()
+        app.state.workflow = MeetingWorkflow(effective_settings, model_registry, knowledge_transport)
+        try:
+            yield
+        finally:
+            await model_registry.close_all()
+
+    app = FastAPI(title="Meeting Intelligence API", version="0.2.0", lifespan=lifespan)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+
+    @app.middleware("http")
+    async def local_requests(request: Request, call_next):
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            allowed_origins = {f"http://{host}:{port}" for host in ("127.0.0.1", "localhost")
+                               for port in (get_settings().dashboard_port, get_settings().meeting_intelligence_port)}
+            origin = request.headers.get("origin")
+            if origin and origin not in allowed_origins:
+                return JSONResponse({"detail": "Local origin required"}, status_code=403)
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = uuid4().hex[:12]
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+    @app.exception_handler(Exception)
+    async def internal_error(request, exc):
+        logger.error("Meeting request failed: %s", type(exc).__name__)
+        return JSONResponse({"detail": "Internal server error"}, status_code=500)
+
+    @app.get("/health")
+    async def health():
+        return {"status": "healthy", "service": "meeting-intelligence"}
+
+    for router in (meetings_router, requirements_router, verification_router, estimation_router, proposals_router):
+        app.include_router(router, prefix="/api/v1")
+    return app
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    global model_registry
-
-    settings = get_settings()
-
-    logger.info("Initializing Meeting Intelligence database...")
-    init_meeting_intelligence_db(settings.meeting_intelligence_db_path)
-
-    logger.info("Initializing model registry...")
-    model_registry = create_model_registry()
-
-    app.state.model_registry = model_registry
-    app.state.settings = settings
-
-    logger.info(f"Meeting Intelligence started on port {settings.meeting_intelligence_port}")
-
-    yield
-
-    logger.info("Shutting down Meeting Intelligence...")
-    if model_registry:
-        await model_registry.close_all()
-
-
-app = FastAPI(
-    title="Meeting Intelligence API",
-    description="Multi-agent requirement extraction, verification, estimation, and proposal generation",
-    version="0.1.0",
-    lifespan=lifespan,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-@app.middleware("http")
-async def add_request_id(request: Request, call_next):
-    request_id = request.headers.get("X-Request-ID", str(uuid.uuid4())[:8])
-    request.state.request_id = request_id
-    response = await call_next(request)
-    response.headers["X-Request-ID"] = request_id
-    return response
-
-
-@app.middleware("http")
-async def prompt_injection_check(request: Request, call_next):
-    settings = get_settings()
-    if settings.prompt_injection_detection and request.method in ("POST", "PUT", "PATCH"):
-        body = await request.body()
-        if body:
-            try:
-                text = body.decode("utf-8")
-                result = detect_prompt_injection(text)
-                if result.detected:
-                    logger.warning(f"Prompt injection blocked: {result.details}")
-                    return JSONResponse(
-                        status_code=400,
-                        content={"error": "Request blocked: potential prompt injection detected"},
-                    )
-            except Exception:
-                pass
-    return await call_next(request)
-
-
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    logger.exception(f"Unhandled error: {exc}")
-    return JSONResponse(
-        status_code=500,
-        content={"error": "Internal server error", "request_id": request.state.request_id},
-    )
-
-
-@app.get("/health")
-async def health_check():
-    settings = get_settings()
-    return {
-        "status": "healthy",
-        "service": "meeting-intelligence",
-        "version": "0.1.0",
-        "port": settings.meeting_intelligence_port,
-        "dependencies": {
-            "database": "connected",
-            "model_registry": "initialized" if model_registry else "not initialized",
-        },
-    }
-
-
-app.include_router(meetings_router, prefix="/api/v1")
-app.include_router(requirements_router, prefix="/api/v1")
-app.include_router(verification_router, prefix="/api/v1")
-app.include_router(estimation_router, prefix="/api/v1")
-app.include_router(proposals_router, prefix="/api/v1")
+app = create_app()
 
 
 if __name__ == "__main__":
     import uvicorn
-    settings = get_settings()
-    uvicorn.run(
-        app,
-        host="127.0.0.1",
-        port=settings.meeting_intelligence_port,
-        reload=False,
-    )
+    uvicorn.run(app, host="127.0.0.1", port=get_settings().meeting_intelligence_port)

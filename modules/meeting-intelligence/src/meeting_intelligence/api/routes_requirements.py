@@ -1,184 +1,79 @@
-"""Requirements API routes."""
+"""Requirement snapshots and version history."""
 import json
-import logging
-import uuid
-from typing import Optional
+from typing import Literal
+from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ai_assistant_shared.config import get_settings
-from ai_assistant_shared.db import get_db
-
-logger = logging.getLogger(__name__)
+from meeting_intelligence.agents import blocked
+from meeting_intelligence.workflow import meeting_db, require_row
 
 router = APIRouter(tags=["requirements"])
 
 
 class RequirementCreate(BaseModel):
     meeting_id: str
-    requirement: str = Field(..., min_length=10, max_length=5000)
-    category: str = Field(pattern="^(functional|non_functional|constraint|assumption)$")
-    priority: str = Field(pattern="^(must|should|could|won't)$")
-    source_quotes: list[dict] = Field(default_factory=list)
+    requirement: str = Field(min_length=10, max_length=5000)
+    category: Literal["functional", "non_functional", "constraint", "assumption"]
+    priority: Literal["must", "should", "could", "won't"]
+    source_quotes: list[dict] = Field(default_factory=list, max_length=16)
 
 
-class RequirementResponse(BaseModel):
-    id: str
-    meeting_id: str
-    version: int
-    parent_id: Optional[str]
-    requirement: str
-    category: str
-    priority: str
-    source_quotes: list[dict]
-    verified: bool
-    verification_notes: Optional[str]
-    created_at: str
-    updated_at: str
+def serialize(row):
+    details = json.loads(row["metadata"] or "{}")
+    return {**dict(row), "source_quotes": json.loads(row["source_quotes"] or "[]"),
+            "verified": bool(row["verified"]), "metadata": details, "questions": details.get("questions", [])}
 
 
-@router.get("/meetings/{meeting_id}/requirements", response_model=list[RequirementResponse])
-async def list_requirements(meeting_id: str, version: Optional[int] = None):
-    """List requirements for a meeting."""
-    settings = get_settings()
-
-    with get_db(settings.meeting_intelligence_db_path) as conn:
-        if version:
-            rows = conn.execute("""
-                SELECT * FROM requirements WHERE meeting_id = ? AND version = ?
-                ORDER BY created_at
-            """, (meeting_id, version)).fetchall()
-        else:
-            # Get latest version
-            rows = conn.execute("""
-                SELECT * FROM requirements WHERE meeting_id = ?
-                AND version = (SELECT MAX(version) FROM requirements WHERE meeting_id = ?)
-                ORDER BY created_at
-            """, (meeting_id, meeting_id)).fetchall()
-
-    return [
-        RequirementResponse(
-            id=row["id"],
-            meeting_id=row["meeting_id"],
-            version=row["version"],
-            parent_id=row["parent_id"],
-            requirement=row["requirement"],
-            category=row["category"],
-            priority=row["priority"],
-            source_quotes=json.loads(row["source_quotes"] or "[]"),
-            verified=bool(row["verified"]),
-            verification_notes=row["verification_notes"],
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-        )
-        for row in rows
-    ]
+@router.get("/meetings/{meeting_id}/requirements")
+async def list_requirements(meeting_id: str, version: int | None = Query(None, ge=1)):
+    with meeting_db(get_settings()) as db:
+        require_row(db, "meetings", meeting_id)
+        rows = db.execute("""SELECT * FROM requirements WHERE meeting_id=? AND version=COALESCE(
+                          ?, (SELECT MAX(version) FROM requirements WHERE meeting_id=?)) ORDER BY rowid""",
+                          (meeting_id, version, meeting_id))
+        return [serialize(row) for row in rows]
 
 
-@router.post("/requirements", response_model=RequirementResponse, status_code=201)
-async def create_requirement(request: RequirementCreate):
-    """Create a new requirement (versioned)."""
-    settings = get_settings()
-
-    # Get next version number
-    with get_db(settings.meeting_intelligence_db_path) as conn:
-        max_version = conn.execute("""
-            SELECT COALESCE(MAX(version), 0) as v FROM requirements WHERE meeting_id = ?
-        """, (request.meeting_id,)).fetchone()
-
-    next_version = (max_version["v"] if max_version else 0) + 1
-    req_id = str(uuid.uuid4())
-
-    with get_db(settings.meeting_intelligence_db_path) as conn:
-        conn.execute("""
-            INSERT INTO requirements (id, meeting_id, version, requirement, category, priority, source_quotes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            req_id,
-            request.meeting_id,
-            next_version,
-            request.requirement,
-            request.category,
-            request.priority,
-            json.dumps(request.source_quotes),
-        ))
-
-    return RequirementResponse(
-        id=req_id,
-        meeting_id=request.meeting_id,
-        version=next_version,
-        parent_id=None,
-        requirement=request.requirement,
-        category=request.category,
-        priority=request.priority,
-        source_quotes=request.source_quotes,
-        verified=False,
-        verification_notes=None,
-        created_at="",
-        updated_at="",
-    )
+@router.post("/requirements", status_code=201)
+async def create_requirement(payload: RequirementCreate):
+    if blocked(payload.requirement) or payload.source_quotes:
+        raise HTTPException(422, "Manual requirements cannot claim transcript evidence")
+    with meeting_db(get_settings(), write=True) as db:
+        meeting = require_row(db, "meetings", payload.meeting_id)
+        if meeting["status"] not in ("new", "draft"):
+            raise HTTPException(409, "Use a follow-up transcript to change processed scope")
+        current = db.execute("SELECT COALESCE(MAX(version),0) FROM requirements WHERE meeting_id=?",
+                             (payload.meeting_id,)).fetchone()[0]
+        rows = db.execute("SELECT * FROM requirements WHERE meeting_id=? AND version=?", (payload.meeting_id, current))
+        existing = list(rows)
+        if any(row["requirement"] == payload.requirement for row in existing):
+            raise HTTPException(409, "Requirement already exists")
+        sql = """INSERT INTO requirements (id,meeting_id,version,parent_id,requirement,category,priority,
+                source_quotes,scope_key,metadata) VALUES (?,?,?,?,?,?,?,?,?,?)"""
+        for row in existing:
+            db.execute(sql, (str(uuid4()), payload.meeting_id, current + 1, row["id"], row["requirement"],
+                            row["category"], row["priority"], row["source_quotes"], row["scope_key"], row["metadata"]))
+        identifier = str(uuid4())
+        db.execute(sql, (identifier, payload.meeting_id, current + 1, None, payload.requirement,
+                        payload.category, payload.priority, "[]", "manual-" + identifier, "{}"))
+        return serialize(require_row(db, "requirements", identifier))
 
 
-@router.get("/requirements/{requirement_id}", response_model=RequirementResponse)
+@router.get("/requirements/{requirement_id}")
 async def get_requirement(requirement_id: str):
-    """Get requirement details with version history."""
-    settings = get_settings()
-
-    with get_db(settings.meeting_intelligence_db_path) as conn:
-        row = conn.execute("SELECT * FROM requirements WHERE id = ?", (requirement_id,)).fetchone()
-
-    if not row:
-        raise HTTPException(status_code=404, detail="Requirement not found")
-
-    return RequirementResponse(
-        id=row["id"],
-        meeting_id=row["meeting_id"],
-        version=row["version"],
-        parent_id=row["parent_id"],
-        requirement=row["requirement"],
-        category=row["category"],
-        priority=row["priority"],
-        source_quotes=json.loads(row["source_quotes"] or "[]"),
-        verified=bool(row["verified"]),
-        verification_notes=row["verification_notes"],
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
-    )
+    with meeting_db(get_settings()) as db:
+        return serialize(require_row(db, "requirements", requirement_id))
 
 
 @router.get("/requirements/{requirement_id}/versions")
 async def get_requirement_versions(requirement_id: str):
-    """Get all versions of a requirement."""
-    settings = get_settings()
-
-    with get_db(settings.meeting_intelligence_db_path) as conn:
-        # First get the meeting_id
-        row = conn.execute("SELECT meeting_id FROM requirements WHERE id = ?", (requirement_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Requirement not found")
-
-        meeting_id = row["meeting_id"]
-        rows = conn.execute("""
-            SELECT * FROM requirements WHERE meeting_id = ? AND requirement = (
-                SELECT requirement FROM requirements WHERE id = ?
-            ) ORDER BY version
-        """, (meeting_id, requirement_id)).fetchall()
-
-    return [
-        RequirementResponse(
-            id=row["id"],
-            meeting_id=row["meeting_id"],
-            version=row["version"],
-            parent_id=row["parent_id"],
-            requirement=row["requirement"],
-            category=row["category"],
-            priority=row["priority"],
-            source_quotes=json.loads(row["source_quotes"] or "[]"),
-            verified=bool(row["verified"]),
-            verification_notes=row["verification_notes"],
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-        )
-        for row in rows
-    ]
+    with meeting_db(get_settings()) as db:
+        root = require_row(db, "requirements", requirement_id)
+        meeting = require_row(db, "meetings", root["meeting_id"])
+        return [serialize(row) for row in db.execute("""SELECT r.* FROM requirements r
+            JOIN meetings m ON m.id=r.meeting_id WHERE COALESCE(m.project_id,m.id)=?
+            AND COALESCE(r.scope_key,r.requirement)=? ORDER BY r.rowid""",
+            (meeting["project_id"] or meeting["id"], root["scope_key"] or root["requirement"]))]

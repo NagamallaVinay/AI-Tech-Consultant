@@ -1,5 +1,32 @@
 # Development Status Report
 
+## Phase 5 Meeting Intelligence complete
+
+**Date** 2026-12-13 (IST)
+
+- Resumed from `1407cc2` and left crawler PID 15436 running. During verification it checkpointed **1,276 / 1,719 URLs**, with seven retryable failures. SQLite quick integrity and foreign-key checks passed. The full crawl and the first daily sync were still pending at that checkpoint.
+- Meeting Intelligence accepts one or more ordered UTF-8 transcripts up to 240 KB combined. The Python workflow checkpoints overlapping transcript chunks, preserves source offsets and recent decisions, extracts structured requirements, surfaces clarification questions, validates documented capabilities through the Knowledge Brain search API, and creates task estimates and proposals. Capability claims retain the exact verified passage and citation. Unsupported or partially documented capabilities receive discovery estimates.
+- Follow-ups compare against a specific prior project scope. Snapshots retain unchanged work, additions, modifications, removals and exclusions. Additional quotations price the changed and new work using deterministic USD rates, preserve assumptions and task dependencies, and remain drafts until a reviewer approves the current scope. Delivery records are simulated and idempotent. External transcript URIs are stored as references.
+- The existing Meeting API now supports processing progress, resumable jobs, requirement and proposal history, scope comparison, metrics and token-gated review. The dashboard routes were registered so the existing tabs and the Meeting workflow render at their normal URLs. The read-only MCP tools inspect proposal review state and compare scope versions.
+- Gemini is the explicit temporary provider. The shared registry retains Claude and supplies NVIDIA for controlled comparisons. Transport and validation retries are bounded. Model usage, latency, estimated cost, evidence validation and approval outcomes are persisted. A provider budget stop pauses the workflow and preserves completed checkpoints. Resume after approved provider capacity is restored.
+
+### Verification and comparison
+
+- **99 Python tests**, including 33 Meeting Intelligence tests, and **36 Inbox tests** passed. All three TypeScript checks and the dashboard production build passed. The built bundle contains the Meeting workflow. The suite exercised three clearly labelled synthetic scenarios, including a follow-up, and includes **26 independently labelled cases** across evidence, scope, estimation, proposal safety and the controlled extraction case.
+- Both MCP tools passed over stdio against an isolated service. A separate integration test fetched one cited public capability through the actual local Knowledge Brain API on a crawl snapshot, with hosted generation disabled and an offline evidence selector. Approval checks covered missing and invalid tokens, foreign hosts, stale scope, forged pricing in requests, and repeated delivery.
+- Gemini and NVIDIA each made **one** request on the same synthetic footer requirement. Both extracted the one expected requirement. This comparison measured one extraction case. Broader provider accuracy, proposal quality and actual recorded meetings were outside the live measurement.
+
+| Provider | Client latency | Input / output tokens | Reference estimate |
+| --- | ---: | ---: | ---: |
+| Gemini | 693 ms | 285 / 78 | $0.0002805 using the Phase 3D-B paid rates |
+| NVIDIA | 16,694 ms | 304 / 453 | $0.001210 using the repository heuristic |
+
+No provider charge was verified. No real proposal delivery, billing change, Claude inference or GitHub push occurred.
+
+### Run locally
+
+Set a private `MI_REVIEW_TOKEN` of at least 16 characters in the launch shell or ignored root environment file. Start the services with `.\scripts\start.ps1` and use the Meeting tab. Configure the default USD rate with `MI_HOURLY_RATE` and role overrides with the JSON object `MI_HOURLY_RATES`. Run the read-only MCP server with `python scripts/meeting_mcp.py`. The comparison command is `python scripts/evaluate_meeting.py footer-single`.
+
 ## Phase 4 Inbox Agent complete
 
 **Date** 2026-12-13 (IST)

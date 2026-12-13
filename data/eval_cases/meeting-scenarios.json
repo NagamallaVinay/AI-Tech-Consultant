@@ -1,0 +1,28 @@
+[
+  {
+    "id": "local-business-directory",
+    "title": "Local business directory launch",
+    "source_kind": "synthetic",
+    "transcripts": [
+      "09:03 Facilitator: Which pieces are needed before launch?\n09:04 Client: Members must be able to upload a logo to their profile. It passes when the new logo is visible on their published listing.\n09:08 Client: The native mobile app is explicitly out of scope for launch.",
+      "09:22 Client: Please let our editors arrange the main navigation links. We should launch with a simple menu.\n09:24 Facilitator: We still need to agree how editors will test the menu changes."
+    ]
+  },
+  {
+    "id": "directory-follow-up",
+    "title": "Directory launch scope review",
+    "source_kind": "synthetic",
+    "follow_up_to": "local-business-directory",
+    "transcripts": [
+      "10:02 Client: Keep the member profile logo upload as agreed.\n10:08 Client: Remove the navigation editing request from the launch scope.\n10:14 Client: Add a listing review workflow so members can respond to reviews in the directory. Please quote this separately.\n10:15 Client: Native mobile development remains out of scope."
+    ]
+  },
+  {
+    "id": "professional-memberships",
+    "title": "Professional membership directory",
+    "source_kind": "synthetic",
+    "transcripts": [
+      "14:01 Client: We need two membership tiers with different access to the professional directory.\n14:10 Client: We might want a payroll connector in the future, but there is no decision.\n14:14 Client: Editors should be able to flag incomplete profiles.\n14:17 Client: We will supply the tier names before configuration starts."
+    ]
+  }
+]

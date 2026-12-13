@@ -1,120 +1,55 @@
-"""Capability verification API routes."""
+"""Inspect or validate a requirement with the shared capability agent."""
 import json
-import logging
-import uuid
-from typing import Optional
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
 
 from ai_assistant_shared.config import get_settings
-from ai_assistant_shared.db import get_db
-
-logger = logging.getLogger(__name__)
+from ai_assistant_shared.model_policy import ModelLimitError
+from meeting_intelligence.agents import AgentTools
+from meeting_intelligence.workflow import insert_verification, meeting_db, require_row
 
 router = APIRouter(tags=["verification"])
 
 
-class CapabilityVerificationCreate(BaseModel):
-    requirement_id: str
-    capability_name: str
-    status: str = Field(pattern="^(supported|partial|gap|unknown)$")
-    evidence: list[dict] = Field(default_factory=list)
-    gap_description: Optional[str] = None
-    effort_estimate: Optional[dict] = None
+def serialize(row):
+    return {**dict(row), "evidence": json.loads(row["evidence"] or "[]"),
+            "effort_estimate": json.loads(row["effort_estimate"]) if row["effort_estimate"] else None}
 
 
-class CapabilityVerificationResponse(BaseModel):
-    id: str
-    requirement_id: str
-    capability_name: str
-    status: str
-    evidence: list[dict]
-    gap_description: Optional[str]
-    effort_estimate: Optional[dict]
-    created_at: str
+def latest(db, requirement_id):
+    return db.execute("SELECT * FROM capability_verifications WHERE requirement_id=? ORDER BY rowid DESC LIMIT 1",
+                      (requirement_id,)).fetchone()
 
 
-@router.post("/requirements/{requirement_id}/verify", response_model=CapabilityVerificationResponse)
+@router.post("/requirements/{requirement_id}/verify")
 async def verify_capability(requirement_id: str, request: Request):
-    """Verify capability against knowledge base (calls Module 1)."""
-    settings = get_settings()
-
-    # Check requirement exists
-    with get_db(settings.meeting_intelligence_db_path) as conn:
-        req = conn.execute("SELECT * FROM requirements WHERE id = ?", (requirement_id,)).fetchone()
-
-    if not req:
-        raise HTTPException(status_code=404, detail="Requirement not found")
-
-    # Call Knowledge Brain API for evidence
-    try:
-        from ai_assistant_shared.model_adapter import ModelRegistry
-        model_registry: ModelRegistry = request.app.state.model_registry
-        # In production, use the Module 1 API client
-        # For now, simulate
-        evidence = [
-            {
-                "source": "knowledge_brain",
-                "capability": "User authentication",
-                "support_level": "full",
-                "citation": {"title": "Auth Module Docs", "locator": "Section 3.1"}
-            }
-        ]
-    except Exception as e:
-        logger.warning(f"Knowledge Brain query failed: {e}")
-        evidence = []
-
-    verification_id = str(uuid.uuid4())
-
-    with get_db(settings.meeting_intelligence_db_path) as conn:
-        conn.execute("""
-            INSERT INTO capability_verifications (id, requirement_id, capability_name, status, evidence, gap_description)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (
-            verification_id,
-            requirement_id,
-            req["requirement"][:100],  # Use requirement as capability name
-            "supported" if evidence else "unknown",
-            json.dumps(evidence),
-            None if evidence else "No matching capability found in knowledge base",
-        ))
-
-        # Update requirement verified status
-        conn.execute("UPDATE requirements SET verified = TRUE WHERE id = ?", (requirement_id,))
-
-    return CapabilityVerificationResponse(
-        id=verification_id,
-        requirement_id=requirement_id,
-        capability_name=req["requirement"][:100],
-        status="supported" if evidence else "unknown",
-        evidence=evidence,
-        gap_description=None if evidence else "No matching capability found",
-        effort_estimate=None,
-        created_at="",
-    )
+    workflow = request.app.state.workflow
+    settings = workflow.settings
+    with meeting_db(settings) as db:
+        req = require_row(db, "requirements", requirement_id)
+        result = latest(db, requirement_id)
+        if result and req["metadata"] != "{}":
+            return serialize(result)
+    data = json.loads(req["metadata"])
+    query = data.get("capability_query", req["requirement"][:180]) if req["category"] == "functional" else ""
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{settings.knowledge_brain_port}",
+                                 timeout=20, trust_env=False, transport=workflow.transport) as client:
+        try:
+            result = await AgentTools(settings, workflow.registry, client).capability(
+                req["meeting_id"], req["requirement"], query)
+        except (httpx.HTTPError, ModelLimitError, KeyError, TimeoutError):
+            raise HTTPException(503, "Capability validation is temporarily unavailable") from None
+    with meeting_db(settings, write=True) as db:
+        insert_verification(db, requirement_id, req["requirement"], result)
+        db.execute("UPDATE requirements SET verified=?,verification_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                   (result["status"] == "supported", result["note"], requirement_id))
+        return serialize(latest(db, requirement_id))
 
 
-@router.get("/requirements/{requirement_id}/verifications", response_model=list[CapabilityVerificationResponse])
+@router.get("/requirements/{requirement_id}/verifications")
 async def list_verifications(requirement_id: str):
-    """List all capability verifications for a requirement."""
-    settings = get_settings()
-
-    with get_db(settings.meeting_intelligence_db_path) as conn:
-        rows = conn.execute("""
-            SELECT * FROM capability_verifications WHERE requirement_id = ? ORDER BY created_at
-        """, (requirement_id,)).fetchall()
-
-    return [
-        CapabilityVerificationResponse(
-            id=row["id"],
-            requirement_id=row["requirement_id"],
-            capability_name=row["capability_name"],
-            status=row["status"],
-            evidence=json.loads(row["evidence"] or "[]"),
-            gap_description=row["gap_description"],
-            effort_estimate=json.loads(row["effort_estimate"]) if row["effort_estimate"] else None,
-            created_at=row["created_at"],
-        )
-        for row in rows
-    ]
+    with meeting_db(get_settings()) as db:
+        require_row(db, "requirements", requirement_id)
+        return [serialize(row) for row in db.execute(
+            "SELECT * FROM capability_verifications WHERE requirement_id=? ORDER BY rowid", (requirement_id,))]

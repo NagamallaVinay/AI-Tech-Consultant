@@ -31,10 +31,7 @@ function App() {
               </NavLink>
             ))}
           </nav>
-          <div className="status-indicator">
-            <span className="status-dot status-healthy"></span>
-            <span>All services healthy</span>
-          </div>
+
         </div>
       </header>
       <main className="main">

@@ -1,5 +1,6 @@
 """Typed configuration using pydantic-settings."""
 from functools import lru_cache
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -118,9 +119,21 @@ class Settings(BaseSettings):
     ia_simulated_delivery: bool = Field(default=True, alias="IA_SIMULATED_DELIVERY")
 
     # Meeting Intelligence
-    mi_transcript_chunk_size: int = Field(default=8000, alias="MI_TRANSCRIPT_CHUNK_SIZE")
-    mi_transcript_overlap: int = Field(default=500, alias="MI_TRANSCRIPT_OVERLAP")
-    mi_estimation_base_hours: float = Field(default=1.0, alias="MI_ESTIMATION_BASE_HOURS")
+    mi_transcript_chunk_size: int = Field(default=6500, ge=500, le=10000, alias="MI_TRANSCRIPT_CHUNK_SIZE")
+    mi_transcript_overlap: int = Field(default=350, ge=0, le=3000, alias="MI_TRANSCRIPT_OVERLAP")
+    mi_estimation_base_hours: float = Field(default=1.0, gt=0, le=1000, alias="MI_ESTIMATION_BASE_HOURS")
+    mi_hourly_rate: Decimal = Field(default=Decimal("150.00"), gt=0, le=10000, alias="MI_HOURLY_RATE")
+    mi_hourly_rates: dict[str, Decimal] = Field(default_factory=dict, alias="MI_HOURLY_RATES")
+    mi_review_token: str | None = Field(default=None, min_length=16, alias="MI_REVIEW_TOKEN", repr=False)
+
+    @field_validator("mi_hourly_rates")
+    @classmethod
+    def validate_mi_hourly_rates(cls, rates: dict[str, Decimal]) -> dict[str, Decimal]:
+        roles = {"backend", "frontend", "devops", "design", "pm", "qa", "security"}
+        if set(rates) - roles or any(not rate.is_finite() or not 0 < rate <= 10000 for rate in rates.values()):
+            raise ValueError("Provide positive Meeting Intelligence rates for known roles")
+        return rates
+
     mi_complexity_multipliers: str = Field(
         default='{"simple":0.5,"medium":1.0,"complex":2.0,"unknown":1.5}',
         alias="MI_COMPLEXITY_MULTIPLIERS"
