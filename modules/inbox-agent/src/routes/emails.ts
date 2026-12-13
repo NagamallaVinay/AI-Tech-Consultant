@@ -1,210 +1,90 @@
-/** Email routes for Inbox Agent. */
-import { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { getDatabase } from "../db.js";
-import { knowledgeBrainApi, SearchResult } from "@shared/api-client.js";
-import type { EmailRow, EmailWithParsedLabels } from "../types.js";
+import { categories, classificationSchema, classify, ground, promptRevision } from "../agent.js";
+import { getEmail, latestDraft, qualityDrop, sendDraft, serializeDraft, storeDraft, WorkflowError } from "../workflow.js";
+import type { EmailRow } from "../types.js";
 
-const emailListQuerySchema = z.object({
-  page: z.coerce.number().int().positive().default(1),
+const idSchema = z.object({ id: z.string().uuid() });
+const querySchema = z.object({
+  page: z.coerce.number().int().positive().max(100000).default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
-  category: z.string().optional(),
-  status: z.string().optional(),
+  category: z.enum(categories).optional(),
+  status: z.enum(["pending", "sent"]).optional(),
 });
-
-const classifyParamsSchema = z.object({
-  id: z.string().uuid(),
-});
+const serialize = (email: EmailRow) => ({ ...email, labels: JSON.parse(email.labels || "[]") as string[] });
 
 export const emailRoutes: FastifyPluginAsync = async (app) => {
   const db = getDatabase();
+  const inFlight = new Set<string>();
 
-  // List emails
-  app.get("/emails", async (request) => {
-    const query = emailListQuerySchema.parse(request.query);
-    const offset = (query.page - 1) * query.limit;
-
-    let whereClause = "WHERE 1=1";
-    const params: unknown[] = [];
-
-    if (query.category) {
-      whereClause += " AND category = ?";
-      params.push(query.category);
-    }
-    if (query.status) {
-      whereClause += " AND status = ?";
-      params.push(query.status);
-    }
-
-    const total = db.prepare(`SELECT COUNT(*) as c FROM emails ${whereClause}`).get(...params) as { c: number };
-    const emails = db.prepare(`
-      SELECT * FROM emails ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?
-    `).all(...params, query.limit, offset) as EmailRow[];
-
-    return {
-      emails: emails.map((e): EmailWithParsedLabels => ({
-        ...e,
-        labels: JSON.parse(e.labels || "[]"),
-      })),
-      pagination: {
-        page: query.page,
-        limit: query.limit,
-        total: total.c,
-        pages: Math.ceil(total.c / query.limit),
-      },
-    };
-  });
-
-  // Get single email
-  app.get("/emails/:id", async (request, reply) => {
-    const { id } = classifyParamsSchema.parse(request.params);
-    const email = db.prepare("SELECT * FROM emails WHERE id = ?").get(id) as EmailRow | undefined;
-
-    if (!email) {
-      return reply.status(404).send({ error: "Email not found" });
-    }
-
-    return { ...email, labels: JSON.parse(email.labels || "[]") } as EmailWithParsedLabels;
-  });
-
-  // Classify email
-  app.post("/emails/:id/classify", async (request, reply) => {
-    const { id } = classifyParamsSchema.parse(request.params);
-    const email = db.prepare("SELECT * FROM emails WHERE id = ?").get(id) as EmailRow | undefined;
-
-    if (!email) {
-      return reply.status(404).send({ error: "Email not found" });
-    }
-
-    // Simple rule-based classification (placeholder for LLM classifier)
-    const text = `${email.subject} ${email.body_text}`.toLowerCase();
-
-    let category = "inquiry";
-    let confidence = 0.7;
-    let reasoning = "Default classification";
-
-    if (text.includes("complaint") || text.includes("issue") || text.includes("problem") || text.includes("angry")) {
-      category = "complaint";
-      confidence = 0.9;
-      reasoning = "Complaint keywords detected";
-    } else if (text.includes("request") || text.includes("please") || text.includes("need") || text.includes("add") || text.includes("update")) {
-      category = "request";
-      confidence = 0.85;
-      reasoning = "Request keywords detected";
-    } else if (text.includes("spam") || text.includes("free") || text.includes("win") || text.includes("guaranteed")) {
-      category = "spam";
-      confidence = 0.95;
-      reasoning = "Spam keywords detected";
-    } else if (email.sender.includes("@internal.com")) {
-      category = "internal";
-      confidence = 0.99;
-      reasoning = "Internal sender domain";
-    } else {
-      category = "inquiry";
-      confidence = 0.8;
-      reasoning = "General inquiry patterns";
-    }
-
-    db.prepare(`
-      UPDATE emails SET category = ?, confidence = ?, reasoning = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
-    `).run(category, confidence, reasoning, id);
-
-    return { id, category, confidence, reasoning };
-  });
-
-  // Generate draft for email
-  app.post("/emails/:id/draft", async (request, reply) => {
-    const { id } = classifyParamsSchema.parse(request.params);
-    const email = db.prepare("SELECT * FROM emails WHERE id = ?").get(id) as EmailRow | undefined;
-
-    if (!email) {
-      return reply.status(404).send({ error: "Email not found" });
-    }
-
-    if (!email.category) {
-      return reply.status(400).send({ error: "Email must be classified first" });
-    }
-
-    // Search knowledge base for relevant context
-    let searchResults: SearchResult[] = [];
-    try {
-      const searchResponse = await knowledgeBrainApi.search(
-        `${email.subject} ${email.body_text}`,
-        5
-      );
-      searchResults = searchResponse.results;
-    } catch (error) {
-      app.log.warn({ err: error }, "Knowledge Brain search failed");
-    }
-
-    // Build draft using template (placeholder for LLM drafter)
-    const citations = searchResults.map((r, i) => ({
-      chunk_id: r.chunk_id,
-      doc_title: r.citation.title,
-      snippet: r.content.slice(0, 200),
-    }));
-
-    const draftBody = buildDraftTemplate(email, searchResults);
-
-    const draftId = crypto.randomUUID();
-    const version = 1;
-
-    db.prepare(`
-      INSERT INTO drafts (id, email_id, version, body_text, citations, status)
-      VALUES (?, ?, ?, ?, ?, 'draft')
-    `).run(draftId, id, version, draftBody, JSON.stringify(citations));
-
-    return {
-      id: draftId,
-      email_id: id,
-      version,
-      body_text: draftBody,
-      citations,
-      status: "draft",
-    };
-  });
-
-  function buildDraftTemplate(email: EmailRow, searchResults: SearchResult[]): string {
-    const greetings: Record<string, string> = {
-      inquiry: "Thank you for your inquiry.",
-      complaint: "I apologize for the inconvenience you've experienced.",
-      request: "Thank you for your request.",
-      internal: "Thanks for the update.",
-      spam: "",
-    };
-
-    const greeting = greetings[email.category || "inquiry"] || "Thank you for your message.";
-
-    let body = `${greeting}\n\n`;
-
-    if (email.category === "inquiry") {
-      body += "I've looked into your question and here's what I found:\n\n";
-      if (searchResults.length > 0) {
-        body += "Based on our knowledge base:\n";
-        for (const result of searchResults.slice(0, 3)) {
-          body += `- ${result.content.slice(0, 300)}...\n`;
-        }
-        body += "\n";
-      } else {
-        body += "I'm researching this and will get back to you with a detailed answer soon.\n\n";
-      }
-      body += "Is there anything specific you'd like me to elaborate on?";
-    } else if (email.category === "complaint") {
-      body += "We take this seriously and are investigating the issue. ";
-      body += "A team member will follow up with you within 24 hours with an update.\n\n";
-      body += "In the meantime, is there anything urgent we can help with?";
-    } else if (email.category === "request") {
-      body += "I've received your request and will process it. ";
-      body += "You'll receive a confirmation once it's complete.\n\n";
-      body += "If you need to make any changes, please let me know.";
-    } else if (email.category === "internal") {
-      body += "Noted. Thank you for sharing this update.";
-    } else {
-      body += "If this is a legitimate inquiry, please resend with more details.";
-    }
-
-    body += "\n\nBest regards,\nSupport Team";
-
-    return body;
+  async function oneAtATime<T>(id: string, operation: () => Promise<T>) {
+    if (inFlight.has(id)) throw new WorkflowError(409, "An Inbox operation is already running");
+    inFlight.add(id);
+    try { return await operation(); } finally { inFlight.delete(id); }
   }
+
+  app.get("/emails", async (request) => {
+    const { category, status, page, limit } = querySchema.parse(request.query);
+    const where = `WHERE (? IS NULL OR category=?) AND (? IS NULL OR
+      CASE WHEN EXISTS (SELECT 1 FROM drafts WHERE email_id=emails.id AND drafts.status='sent')
+        THEN 'sent' ELSE 'pending' END=?)`;
+    const args = [category ?? null, category ?? null, status ?? null, status ?? null];
+    const { c: total } = db.prepare("SELECT COUNT(*) AS c FROM emails " + where).get(...args) as { c: number };
+    const emails = db.prepare("SELECT * FROM emails " + where + " ORDER BY created_at DESC,id LIMIT ? OFFSET ?")
+      .all(...args, limit, (page - 1) * limit) as EmailRow[];
+    return { emails: emails.map(serialize), pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+  });
+
+  app.get("/emails/:id", async (request) => serialize(getEmail(idSchema.parse(request.params).id)));
+
+  app.post("/emails/:id/classify", async (request) => {
+    const { id } = idSchema.parse(request.params);
+    return oneAtATime(id, async () => {
+      const email = getEmail(id);
+      if (email.classification_id) {
+        return { id, ...classificationSchema.parse(JSON.parse(email.classification ?? "{}")) };
+      }
+      const previous = latestDraft(id);
+      if (previous?.status === "sent") throw new WorkflowError(409, "A reply was already sent");
+      let result;
+      try { result = await classify(email); }
+      catch { throw new WorkflowError(503, "Classification unavailable. Manual review is available."); }
+      return db.transaction(() => {
+        if (latestDraft(id)?.id !== previous?.id) throw new WorkflowError(409, "Review state changed");
+        db.prepare(`UPDATE emails SET category=?,confidence=?,reasoning=?,risk=?,classification=?,classification_id=? WHERE id=?`)
+          .run(result.category, result.confidence, result.reasoning, result.risk, JSON.stringify(result), randomUUID(), id);
+        return { id, ...result };
+      }).immediate();
+    });
+  });
+
+  app.post("/emails/:id/draft", async (request) => {
+    const { id } = idSchema.parse(request.params);
+    return oneAtATime(id, async () => {
+      const email = getEmail(id);
+      if (!email.classification_id) throw new WorkflowError(409, "Classify the email first");
+      const previous = latestDraft(id);
+      if (previous?.status === "draft") return serializeDraft(previous);
+      if (previous?.status === "sent") return serializeDraft(previous);
+      const classification = classificationSchema.parse(JSON.parse(email.classification ?? "{}"));
+      if (classification.category === "spam") throw new WorkflowError(409, "Spam requires manual review");
+      const revision = promptRevision(classification.category);
+      let result;
+      try { result = await ground(classification, revision); }
+      catch {
+        qualityDrop(classification.category);
+        throw new WorkflowError(503, "Grounding unavailable. Manual review is available.");
+      }
+      return db.transaction(() => {
+        if (latestDraft(id)?.id !== previous?.id) throw new WorkflowError(409, "Review state changed");
+        if (!result.grounded && classification.risk === "low") qualityDrop(classification.category);
+        const draft = storeDraft(email, result.body, {
+          origin: "generated", grounded: result.grounded, citations: result.citations, prompt: revision.id,
+        });
+        return serializeDraft(sendDraft(draft, null));
+      }).immediate();
+    });
+  });
 };

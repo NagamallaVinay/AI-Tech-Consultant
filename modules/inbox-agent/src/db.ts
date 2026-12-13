@@ -105,16 +105,38 @@ export function initDatabase(dbPath: string): Database.Database {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_drafts_email ON drafts(email_id)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_drafts_status ON drafts(status)`);
 
+  const connection = db;
+  connection.transaction(() => {
+    const migrate = (table: string, columns: Record<string, string>) => {
+      const existing = connection.pragma("table_info(" + table + ")") as { name: string }[];
+      for (const [column, type] of Object.entries(columns)) {
+        if (!existing.some(row => row.name === column)) connection.exec("ALTER TABLE " + table + " ADD COLUMN " + column + " " + type);
+      }
+    };
+    migrate("emails", { risk: "TEXT", classification: "TEXT", classification_id: "TEXT" });
+    migrate("drafts", { origin: "TEXT", grounded: "INTEGER NOT NULL DEFAULT 0", prompt_version: "TEXT",
+      classified_category: "TEXT", classification_id: "TEXT" });
+    connection.exec(`CREATE TABLE IF NOT EXISTS inbox_metrics (
+      id INTEGER PRIMARY KEY, operation TEXT NOT NULL, provider TEXT, model TEXT, prompt_version TEXT,
+      outcome TEXT NOT NULL, latency_ms INTEGER NOT NULL, input_tokens INTEGER, output_tokens INTEGER,
+      estimated_usd REAL, cached INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
+    if (connection.pragma("user_version", { simple: true }) === 0) {
+      connection.exec("UPDATE autonomy_policies SET consecutive_unchanged=0, max_autonomy=CASE WHEN max_autonomy='none' THEN 'none' ELSE 'draft_only' END");
+      connection.pragma("user_version = 1");
+    }
+  }).immediate();
+
   // Initialize default policies
   const highRiskCategories = config.IA_HIGH_RISK_CATEGORIES.split(",").map(c => c.trim());
-  for (const category of ["inquiry", "complaint", "request", "spam", "internal", ...highRiskCategories]) {
+  for (const category of ["inquiry", "complaint", "request", "spam", "internal", "billing", "legal", "security", ...highRiskCategories]) {
     const isHighRisk = highRiskCategories.includes(category);
     db.prepare(`
       INSERT OR IGNORE INTO autonomy_policies (category, max_autonomy, risk_threshold, required_approvers)
       VALUES (?, ?, ?, ?)
     `).run(
       category,
-      isHighRisk ? "draft_only" : "draft_only",
+      "draft_only",
       isHighRisk ? 0.5 : 0.7,
       JSON.stringify(isHighRisk ? ["manager", "legal"] : [])
     );

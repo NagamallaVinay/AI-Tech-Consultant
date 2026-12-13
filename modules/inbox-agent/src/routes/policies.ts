@@ -36,7 +36,7 @@ export const policyRoutes: FastifyPluginAsync = async (app) => {
   app.patch("/policies/:category", async (request, reply) => {
     const { category } = policyParamsSchema.parse(request.params);
     const schema = z.object({
-      max_autonomy: z.enum(["none", "draft_only", "auto_send_low_risk"]).optional(),
+      max_autonomy: z.enum(["none", "draft_only"]).optional(),
       risk_threshold: z.number().min(0).max(1).optional(),
       required_approvers: z.array(z.string()).optional(),
     });
@@ -94,7 +94,7 @@ export const policyRoutes: FastifyPluginAsync = async (app) => {
       WHERE category = ?
     `).run(category);
 
-    app.log.warn({ category, reason }, "Autonomy revoked for category");
+    app.log.warn({ category }, "Autonomy revoked for category");
 
     return { category, status: "revoked", reason, previous_autonomy: policy.max_autonomy };
   });

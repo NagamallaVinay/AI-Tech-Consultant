@@ -36,7 +36,7 @@ export const SearchResponseSchema = z.object({
   results: z.array(SearchResultSchema),
   query: z.string(),
   search_mode: z.string(),
-  latency_ms: z.number().int(),
+  latency_ms: z.number().nonnegative(),
 });
 
 export const AnswerResponseSchema = z.object({
@@ -44,7 +44,7 @@ export const AnswerResponseSchema = z.object({
   citations: z.array(SearchResultSchema),
   abstained: z.boolean(),
   confidence: z.number().min(0).max(1),
-  latency_ms: z.number().int(),
+  latency_ms: z.number().nonnegative(),
 });
 
 export const FeedbackRequestSchema = z.object({
@@ -71,6 +71,7 @@ const BASE_URL = config.KNOWLEDGE_BRAIN_URL;
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, {
+    signal: AbortSignal.timeout(30000),
     ...options,
     headers: {
       "Content-Type": "application/json",

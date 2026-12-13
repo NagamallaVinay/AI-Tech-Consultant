@@ -1,83 +1,62 @@
-/** Feedback learning routes for Inbox Agent. */
-import { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { getDatabase } from "../db.js";
+import { promptRevision } from "../agent.js";
+import { getDraft, recordFeedback, threshold, WorkflowError } from "../workflow.js";
 import type { FeedbackRow, PolicyRow } from "../types.js";
-
-const feedbackParamsSchema = z.object({
-  id: z.string().uuid(),
-});
 
 export const feedbackRoutes: FastifyPluginAsync = async (app) => {
   const db = getDatabase();
 
-  // Submit feedback on a sent draft (for learning)
   app.post("/feedback", async (request) => {
-    const schema = z.object({
+    const data = z.object({
       draft_id: z.string().uuid(),
-      original_draft: z.string(),
-      edited_draft: z.string(),
+      original_draft: z.string().max(12000).optional(),
+      edited_draft: z.string().trim().min(1).max(12000),
       edit_type: z.enum(["tone", "fact", "structure", "citation", "content"]),
-      pattern_tags: z.array(z.string()).optional(),
-    });
-
-    const data = schema.parse(request.body);
-
-    const feedbackId = crypto.randomUUID();
-
-    db.prepare(`
-      INSERT INTO feedback_learning (id, draft_id, original_draft, edited_draft, edit_type, pattern_tags)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(
-      feedbackId,
-      data.draft_id,
-      data.original_draft,
-      data.edited_draft,
-      data.edit_type,
-      JSON.stringify(data.pattern_tags || []),
-    );
-
-    return { id: feedbackId, status: "recorded" };
+      pattern_tags: z.array(z.string().max(100)).max(8).default([]),
+    }).strict().parse(request.body);
+    return db.transaction(() => {
+      const draft = getDraft(data.draft_id);
+      if (draft.status !== "sent") throw new WorkflowError(409, "Use the draft review workflow before delivery");
+      if (draft.body_text === data.edited_draft) throw new WorkflowError(400, "Provide a substantive correction");
+      const id = recordFeedback(draft, data.edited_draft, data.edit_type, data.pattern_tags);
+      return { id, status: "recorded" };
+    }).immediate();
   });
 
-  // Get learning statistics
   app.get("/learning/stats", async () => {
-    const totalFeedbacks = db.prepare("SELECT COUNT(*) as c FROM feedback_learning").get() as { c: number };
-    const byType = db.prepare(`
-      SELECT edit_type, COUNT(*) as count FROM feedback_learning GROUP BY edit_type
-    `).all();
-    const byPattern = db.prepare(`
-      SELECT pattern_tags, COUNT(*) as count FROM feedback_learning GROUP BY pattern_tags
-    `).all();
-
-    // Autonomy eligibility per category
-    const policies = db.prepare("SELECT * FROM autonomy_policies").all() as PolicyRow[];
-    const autonomyStatus = policies.map((p) => ({
-      category: p.category,
-      max_autonomy: p.max_autonomy,
-      consecutive_unchanged: p.consecutive_unchanged,
-      threshold: 20,
-      eligible: p.consecutive_unchanged >= 20 && p.max_autonomy === "auto_send_low_risk",
-    }));
-
+    const { c: total_feedbacks } = db.prepare("SELECT COUNT(*) AS c FROM feedback_learning").get() as { c: number };
+    const policies = db.prepare("SELECT * FROM autonomy_policies ORDER BY category").all() as PolicyRow[];
     return {
-      total_feedbacks: totalFeedbacks.c,
-      by_edit_type: byType,
-      by_pattern: byPattern,
-      autonomy_status: autonomyStatus,
+      total_feedbacks,
+      by_edit_type: db.prepare("SELECT edit_type,COUNT(*) AS count FROM feedback_learning GROUP BY edit_type").all(),
+      by_pattern: db.prepare("SELECT pattern_tags,COUNT(*) AS count FROM feedback_learning GROUP BY pattern_tags").all(),
+      autonomy_status: policies.map(policy => ({
+        category: policy.category, max_autonomy: policy.max_autonomy,
+        consecutive_unchanged: policy.consecutive_unchanged, threshold,
+        eligible: policy.max_autonomy === "auto_send_low_risk" && policy.consecutive_unchanged >= threshold,
+        prompt_version: promptRevision(policy.category).id,
+      })),
     };
   });
 
-  // Get feedback history for a draft
-  app.get("/drafts/:id/feedback", async (request, reply) => {
-    const { id } = feedbackParamsSchema.parse(request.params);
-    const feedback = db.prepare(`
-      SELECT * FROM feedback_learning WHERE draft_id = ? ORDER BY created_at DESC
-    `).all(id) as FeedbackRow[];
+  app.get("/metrics", async () => ({
+    operations: db.prepare(`SELECT operation,provider,model,prompt_version,outcome,COUNT(*) AS samples,
+      AVG(latency_ms) AS mean_latency_ms,MAX(latency_ms) AS max_latency_ms,SUM(input_tokens) AS input_tokens,
+      SUM(output_tokens) AS output_tokens,SUM(estimated_usd) AS estimated_usd,SUM(cached) AS cache_hits
+      FROM inbox_metrics GROUP BY operation,provider,model,prompt_version,outcome`).all(),
+    quality: db.prepare(`SELECT origin,classified_category,prompt_version,grounded,COUNT(*) AS versions,
+      SUM(status='sent' AND approved_by IS NOT NULL) AS human_sent,
+      SUM(status='sent' AND approved_by IS NULL AND origin='generated') AS auto_sent,
+      SUM(status='rejected') AS rejected,SUM(status='superseded') AS superseded
+      FROM drafts GROUP BY origin,classified_category,prompt_version,grounded`).all(),
+  }));
 
-    return feedback.map((f) => ({
-      ...f,
-      pattern_tags: JSON.parse(f.pattern_tags || "[]"),
-    }));
+  app.get("/drafts/:id/feedback", async (request) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    getDraft(id);
+    return (db.prepare("SELECT * FROM feedback_learning WHERE draft_id=? ORDER BY rowid DESC").all(id) as FeedbackRow[])
+      .map(row => ({ ...row, pattern_tags: JSON.parse(row.pattern_tags || "[]") as string[] }));
   });
 };

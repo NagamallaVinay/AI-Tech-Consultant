@@ -1,5 +1,31 @@
 # Development Status Report
 
+## Phase 4 Inbox Agent complete
+
+**Date** 2026-12-13 (IST)
+
+- Verified the paused checkpoint of **499 / 1,719** URLs, and one retryable failure. Restarted `scripts/knowledge_crawler.py full-and-daily`. A subsequent checkpoint recorded **792 / 1,719**, including **293 new pages and zero updates** in the resumed run. Three URLs returned duplicate content-hash conflicts and remain retryable. SQLite quick integrity and foreign-key checks passed. The crawler stayed active. The daily sync has yet to run.
+- The Inbox validates model JSON in strict TypeScript, applies conservative risk overrides, and blocks obvious instruction injection and credential material before model calls. Drafting delegates public documentation retrieval to the Knowledge Brain search API and verifies an exact excerpt before citing it in a Brilliant Directories support reply. A missing or unverifiable answer stays in human review.
+- Reviewers can edit, approve, reject, send a manual reply, and record post-delivery corrections in the dashboard. SQLite preserves the draft versions, evidence, feedback, prompt revisions and simulated delivery log. Feedback types map to bounded prompt guidance. Correction text stays in local memory. Each category earns autonomy after 20 consecutive qualifying approvals and simulated sends. Edits, rejections, corrections and grounding failures reset eligibility. High-risk mail always requires human approval.
+- The read-only MCP server exposes draft evidence and review state through `review_inbox_draft`, and summarizes feedback, autonomy and metrics through `inbox_quality_summary`. Run it over stdio with `python scripts/inbox_mcp.py` while the Inbox API is active. Set `INBOX_AGENT_PORT` if the service uses a non-default port.
+- Runtime telemetry records review and send outcomes, model and retrieval latency, token usage and estimated cost. Gemini is the explicit temporary production-path provider. Claude remains wired through the same shared registry. NVIDIA is available through the bounded comparison runner. Provider request and token limits remain shared with Knowledge Brain, and no fallback was added.
+
+### Verification and comparison
+
+- **66 Python tests and 36 Inbox tests**, all three TypeScript checks, and the dashboard production build passed. Security coverage includes reviewer authentication, host and origin restrictions, malformed model output, fabricated evidence, risky mail with earned autonomy, stale drafts, duplicate approval, and concurrent actions. The MCP stdio handshake and both tool calls passed against an isolated Inbox using a simulated manual reply.
+- The Inbox reuses **52 seeded emails** and adds **22 separately labelled evaluation cases**. The offline tests exercise the labels and deterministic risk overrides with mocked provider responses. One labelled synthetic footer-settings email was compared live, with one request each to Gemini and NVIDIA. Both returned the expected inquiry intent and low risk. This single example measures neither overall model accuracy nor draft quality.
+
+| Provider | Client latency | Input / output tokens | Reference estimate |
+| --- | ---: | ---: | ---: |
+| Gemini | 1,046 ms | 177 / 84 | $0.0002631, using the Phase 3D-B paid rates |
+| NVIDIA | 5,525 ms | 197 / 211 | $0.000619, using the repository heuristic |
+
+No actual provider charge was verified. No real email, billing change, Claude inference, or GitHub push occurred.
+
+### Run locally
+
+Set `IA_REVIEW_TOKEN` to a private value in the shell that launches `.\scripts\start.ps1`. Enter the same value into the Inbox dashboard to enable review actions. The launcher uses the existing root Inbox database by default. To repeat a bounded comparison, run `node --import tsx src/evaluate.ts footer` from `modules/inbox-agent` with the local Knowledge Brain API running. The runner accepts up to three explicit case IDs and uses the existing provider budgets.
+
 ## Development paused at Phase 3D-C
 
 **Saved checkpoint** 2026-12-13 12:26:54 IST

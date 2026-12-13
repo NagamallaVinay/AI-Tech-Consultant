@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     proxy: {
       "/api/kb": { target: host("KNOWLEDGE_BRAIN_PORT", 8001), changeOrigin: true, rewrite: (path) => path.replace(/^\/api\/kb/, "") },
       "/api/ia": { target: host("INBOX_AGENT_PORT", 8002), changeOrigin: true, rewrite: (path) => path.replace(/^\/api\/ia/, "") },

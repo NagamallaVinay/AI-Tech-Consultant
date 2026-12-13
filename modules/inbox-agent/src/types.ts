@@ -12,6 +12,9 @@ export interface EmailRow {
   category: string | null;
   confidence: number | null;
   reasoning: string | null;
+  risk: "low" | "medium" | "high" | null;
+  classification: string | null;
+  classification_id: string | null;
   labels: string;
   created_at: string;
 }
@@ -25,6 +28,11 @@ export interface DraftRow {
   citations: string;
   status: string;
   approved_by: string | null;
+  origin: "generated" | "edited" | "manual" | null;
+  grounded: number;
+  prompt_version: string | null;
+  classified_category: string | null;
+  classification_id: string | null;
   approved_at: string | null;
   sent_at: string | null;
   created_at: string;

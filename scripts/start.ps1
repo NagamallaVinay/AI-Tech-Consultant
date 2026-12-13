@@ -70,6 +70,8 @@ $miPort = Resolve-Port "MEETING_INTELLIGENCE_PORT" 8003
 $dashboardPort = Resolve-Port "DASHBOARD_PORT" 5173
 $previousPythonPath = $env:PYTHONPATH
 $previousKbUrl = $env:KNOWLEDGE_BRAIN_URL
+$previousInboxDb = $env:INBOX_AGENT_DB_PATH
+if (-not $previousInboxDb) { $env:INBOX_AGENT_DB_PATH = Join-Path $repoRoot "data/inbox_agent.db" }
 if (-not $previousKbUrl) { $env:KNOWLEDGE_BRAIN_URL = "http://127.0.0.1:$kbPort" }
 $paths = @((Join-Path $repoRoot "shared\python\src"), (Join-Path $kb "src"), (Join-Path $mi "src"))
 if ($previousPythonPath) { $paths += $previousPythonPath }
@@ -91,6 +93,7 @@ try {
 } finally {
     $env:PYTHONPATH = $previousPythonPath
     $env:KNOWLEDGE_BRAIN_URL = $previousKbUrl
+    $env:INBOX_AGENT_DB_PATH = $previousInboxDb
 }
 
 Write-Host ("Started service processes " + ($processes.Id -join ", "))

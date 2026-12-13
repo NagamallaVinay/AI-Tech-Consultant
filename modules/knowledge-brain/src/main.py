@@ -18,6 +18,7 @@ from knowledge_brain.api.routes_search import router as search_router
 from knowledge_brain.api.routes_feedback import router as feedback_router
 from knowledge_brain.api.routes_sync import router as sync_router
 from knowledge_brain.api.routes_images import router as images_router
+from knowledge_brain.api.routes_inbox_model import router as inbox_model_router
 
 # Configure logging
 logging.basicConfig(
@@ -142,6 +143,7 @@ app.include_router(search_router, prefix="/api/v1")
 app.include_router(feedback_router, prefix="/api/v1")
 app.include_router(sync_router, prefix="/api/v1")
 app.include_router(images_router, prefix="/api/v1")
+app.include_router(inbox_model_router, prefix="/api/v1")
 
 
 if __name__ == "__main__":
