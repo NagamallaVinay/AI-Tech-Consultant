@@ -1,5 +1,19 @@
 # Development Status Report
 
+## Development paused at Phase 3D-C
+
+**Saved checkpoint** 2026-12-13 12:26:54 IST
+
+- Sent Ctrl+C to the crawler's private Windows console and verified that it exited. No project service was listening on its normal ports after shutdown. The crawl run is marked paused. Its checkpoint retains **499 of 1,719 processed URLs**, with **one failed URL** eligible for retry.
+- The local Knowledge Brain retains **501 completed documents, 632 chunks and 632 embeddings**. One image description is indexed and **4,137 image references** remain pending. The project databases, image cache database, and retrieval snapshot passed SQLite quick integrity and foreign-key checks. Database and cache contents remain local and ignored by Git.
+- The previous implementation checkpoint passed 65 Python tests, seven Inbox tests, all TypeScript checks, and the dashboard build. The benchmark snapshot and 24 checked-in questions are recorded below. No additional API requests were made while pausing.
+
+### Resume
+
+1. Start the crawler with `python scripts/knowledge_crawler.py full-and-daily` when development resumes. It reads the existing SQLite checkpoint and retries failed and unprocessed URLs. Daily synchronization runs only while that worker is active.
+2. Start the local services with `.\scripts\start.ps1`. The ignored environment explicitly selects Gemini for development and vision. Automatic fallback is disabled.
+3. Continue bounded image processing and observe the first actual daily sync after the full crawl. Use the existing benchmark snapshot for comparable retrieval metrics.
+
 ## Phase 3D-C Knowledge Brain completion
 
 **Date** 2026-12-13 (IST)
