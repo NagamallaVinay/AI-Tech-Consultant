@@ -30,6 +30,9 @@ interface SearchResponse {
 }
 
 interface AnswerResponse {
+  conversation_id: string;
+  escalation_id?: string;
+  abstention_reason?: string;
   answer: string;
   citations: SearchResult[];
   abstained: boolean;
@@ -42,6 +45,9 @@ export default function KnowledgeTab() {
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [answer, setAnswer] = useState<AnswerResponse | null>(null);
+  const [conversation, setConversation] = useState<string>();
+  const [turns, setTurns] = useState<{ query: string; answer: string }[]>([]);
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [searchMode, setSearchMode] = useState<"hybrid" | "vector" | "keyword">("hybrid");
   const [topK, setTopK] = useState(10);
@@ -61,6 +67,7 @@ export default function KnowledgeTab() {
 
   async function handleSearch() {
     if (!query.trim()) return;
+    setError("");
     setLoading(true);
     try {
       const res = await axios.post<SearchResponse>(`${KB_API}/api/v1/search`, {
@@ -72,7 +79,7 @@ export default function KnowledgeTab() {
       setSearchResults(res.data.results);
       setAnswer(null);
     } catch (e) {
-      console.error("Search failed", e);
+      setError(axios.isAxiosError(e) && typeof e.response?.data?.detail === "string" ? e.response.data.detail : "Search failed.");
     } finally {
       setLoading(false);
     }
@@ -80,16 +87,20 @@ export default function KnowledgeTab() {
 
   async function handleAnswer() {
     if (!query.trim()) return;
+    setError("");
     setLoading(true);
     try {
       const res = await axios.post<AnswerResponse>(`${KB_API}/api/v1/answer`, {
         query,
         top_k: 5,
+        conversation_id: conversation,
       });
       setAnswer(res.data);
+      setConversation(res.data.conversation_id);
+      setTurns((previous) => [...previous.slice(-9), { query, answer: res.data.answer }]);
       setSearchResults(res.data.citations);
     } catch (e) {
-      console.error("Answer failed", e);
+      setError(axios.isAxiosError(e) && typeof e.response?.data?.detail === "string" ? e.response.data.detail : "Answer request failed.");
     } finally {
       setLoading(false);
     }
@@ -166,6 +177,27 @@ export default function KnowledgeTab() {
         </div>
       </div>
 
+      {error && <p role="alert">{error}</p>}
+      {turns.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="card-header">
+            <div className="card-title">Conversation</div>
+            <button className="btn btn-secondary" type="button" disabled={loading} onClick={() => {
+              setConversation(undefined);
+              setTurns([]);
+              setAnswer(null);
+              setSearchResults([]);
+            }}>New conversation</button>
+          </div>
+          <div className="card-body" aria-live="polite">
+            {turns.slice(0, -1).map((turn, i) => (
+              <div key={i}><strong>{turn.query}</strong><p>{turn.answer}</p></div>
+            ))}
+            <strong>{turns[turns.length - 1]?.query}</strong>
+          </div>
+        </div>
+      )}
+
       {answer && (
         <div className="card" style={{ marginTop: 16 }}>
           <div className="card-header">
@@ -178,7 +210,8 @@ export default function KnowledgeTab() {
               <span className={`badge ${answer.abstained ? "badge-warning" : "badge-success"}`}>
                 {answer.abstained ? "Abstained" : "Answered"}
               </span>
-              <span className="badge badge-gray">Confidence: {Math.round(answer.confidence * 100)}%</span>
+              {answer.escalation_id && <span>Queued for expert review</span>}
+              {answer.abstention_reason === "provider_unavailable" && <span>Model temporarily unavailable</span>}
             </div>
           </div>
         </div>
@@ -207,7 +240,13 @@ export default function KnowledgeTab() {
                       <td><span className="badge badge-info">{Math.round(result.score * 100)}%</span></td>
                       <td style={{ maxWidth: 400 }}>{result.content.slice(0, 200)}...</td>
                       <td>
-                        <div><strong>{result.citation.title}</strong></div>
+                        <div><strong>{
+                          result.citation.source_uri.startsWith("https://") || result.citation.source_uri.startsWith("http://") ||
+                            result.citation.source_uri.startsWith("/api/v1/documents/") ? (
+                            <a href={result.citation.source_uri.startsWith("/api/v1/") ? KB_API + result.citation.source_uri : result.citation.source_uri}
+                              target="_blank" rel="noreferrer">{result.citation.title}</a>
+                          ) : result.citation.title
+                        }</strong></div>
                         <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{result.citation.locator}</div>
                       </td>
                     </tr>

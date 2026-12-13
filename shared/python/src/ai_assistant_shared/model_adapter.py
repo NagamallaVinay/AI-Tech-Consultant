@@ -954,12 +954,14 @@ class GeminiAdapter(ModelAdapter, VisionAdapter):
 
     async def analyze_image(
         self, image_base64: str, prompt: str, system_prompt: str | None = None,
-        *, mime_type: str = "image/jpeg",
+        *, mime_type: str = "image/jpeg", max_tokens: int = 1024,
     ) -> VisionResponse:
         if mime_type not in {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}:
             raise ValueError("Unsupported Gemini image MIME type")
         parts = [{"text": prompt}, {"inlineData": {"mimeType": mime_type, "data": image_base64}}]
-        result = await self._generate(self._payload(parts, system_prompt, 0.0, 1024))
+        result = await self._generate(self._payload(parts, system_prompt, 0.0, max_tokens))
+        if result.raw_response["candidates"][0].get("finishReason") != "STOP":
+            raise RuntimeError("Gemini did not complete the image description")
         return VisionResponse(result.content, result.model, result.provider, result.latency_ms, result.cost_usd)
 
     async def close(self):

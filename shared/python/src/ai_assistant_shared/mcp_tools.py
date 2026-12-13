@@ -26,6 +26,8 @@ def _sqlite_vec_search(conn, query_embedding: list[float], top_k: int = 10) -> l
                    vec_distance_cosine(e.embedding, ?) as distance
             FROM chunks c
             JOIN chunk_embeddings e ON c.id = e.chunk_id
+            JOIN documents d ON d.id = c.document_id
+            WHERE d.status = 'completed' AND e.embedding IS NOT NULL
             ORDER BY distance ASC
             LIMIT ?
         """, (json.dumps(query_embedding), top_k)).fetchall()
@@ -43,6 +45,8 @@ def _numpy_fallback_search(conn, query_embedding: list[float], top_k: int = 10) 
         SELECT c.id, c.document_id, c.chunk_index, c.content, c.metadata, e.embedding
         FROM chunks c
         JOIN chunk_embeddings e ON c.id = e.chunk_id
+            JOIN documents d ON d.id = c.document_id
+        WHERE d.status = 'completed' AND e.embedding IS NOT NULL
     """).fetchall()
 
     if not rows:
@@ -86,7 +90,8 @@ def _keyword_search(conn, query: str, top_k: int = 10) -> list[dict]:
              bm25(chunks_fts) as rank
         FROM chunks_fts
         JOIN chunks c ON chunks_fts.rowid = c.rowid
-        WHERE chunks_fts MATCH ?
+            JOIN documents d ON d.id = c.document_id
+        WHERE chunks_fts MATCH ? AND d.status = 'completed'
         ORDER BY rank ASC
         LIMIT ?
     """, (query, top_k)).fetchall()

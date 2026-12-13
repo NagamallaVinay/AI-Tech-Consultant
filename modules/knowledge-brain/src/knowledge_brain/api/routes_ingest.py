@@ -1,18 +1,24 @@
 """Ingestion API routes."""
+import asyncio
 import hashlib
 import json
 import logging
-import uuid
+from dataclasses import asdict
+from zipfile import BadZipFile
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel, HttpUrl
+from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel, Field, HttpUrl
 
 from ai_assistant_shared.config import get_settings
 from ai_assistant_shared.db import get_db
 
-from knowledge_brain.ingestion.crawler import CrawlConfig, run_sitemap_crawl, run_incremental_sync as crawler_run_incremental_sync
+from knowledge_brain.ingestion.crawler import ContentExtractor, CrawlConfig
+from knowledge_brain.ingestion.crawl_jobs import SITEMAP, CrawlBusy, execute_job, queue_job, website_config
+from knowledge_brain.ingestion.documents import MAX_FILE_BYTES, SUPPORTED_FILES, index_document, parse_file
+from knowledge_brain.ingestion.public_http import FetchError, public_fetch
 
 logger = logging.getLogger(__name__)
 
@@ -45,11 +51,11 @@ class IngestJobStatus(BaseModel):
 
 class SitemapCrawlRequest(BaseModel):
     sitemap_url: HttpUrl
-    max_articles: Optional[int] = None
+    max_articles: Optional[int] = Field(default=None, ge=1)
     max_concurrent: int = 3
     crawl_delay: float = 2.0
-    request_timeout: float = 30.0
-    max_retries: int = 3
+    request_timeout: float = Field(default=25.0, gt=0, le=45)
+    max_retries: int = Field(default=2, ge=0, le=3)
     user_agent: str = "AI-Business-Assistant-Crawler/1.0"
     respect_robots_txt: bool = True
     allowed_domains: Optional[list[str]] = None
@@ -66,234 +72,124 @@ class CrawlResultResponse(BaseModel):
     duration_seconds: float
 
 
-class SyncResultResponse(BaseModel):
-    total_discovered: int
-    total_processed: int
-    total_new: int
-    total_updated: int
-    total_skipped: int
-    total_failed: int
-    errors: list[dict]
-    duration_seconds: float
+def _website(request: SitemapCrawlRequest):
+    if str(request.sitemap_url) != SITEMAP or not request.respect_robots_txt:
+        raise HTTPException(422, "Use the configured public sitemap with robots.txt enabled")
+    return website_config(max_articles=request.max_articles, crawl_delay=request.crawl_delay,
+                          max_retries=request.max_retries, request_timeout=request.request_timeout)
 
 
 @router.post("/ingest", response_model=IngestResponse)
-async def ingest_file(
-    file: UploadFile = File(...),
-    source_type: str = Form(...),
-    source_id: Optional[str] = Form(None),
-    metadata: Optional[str] = Form("{}"),
-):
-    """Upload a file for ingestion."""
-    settings = get_settings()
-
-    # Validate source_type
-    allowed_types = {"pdf", "docx", "txt", "md", "html", "eml", "meeting_transcript"}
-    if source_type not in allowed_types:
-        raise HTTPException(status_code=400, detail=f"Invalid source_type. Allowed: {allowed_types}")
-
-    # Read file content
-    content = await file.read()
-    if len(content) > 50 * 1024 * 1024:  # 50MB limit
-        raise HTTPException(status_code=413, detail="File too large (max 50MB)")
-
-    # Compute content hash for deduplication
-    content_hash = hashlib.sha256(content).hexdigest()
-
-    # Check for existing document
-    with get_db(settings.knowledge_brain_db_path) as conn:
-        existing = conn.execute(
-            "SELECT id FROM documents WHERE content_hash = ?", (content_hash,)
-        ).fetchone()
-        if existing:
-            return IngestResponse(
-                job_id=str(uuid.uuid4()),
-                document_id=existing["id"],
-                status="completed",
-            )
-
-    # Create document record
-    document_id = str(uuid.uuid4())
-    job_id = str(uuid.uuid4())
-
-    # Parse metadata
+async def ingest_file(file: UploadFile = File(...), source_type: str = Form(...),
+                      source_id: str | None = Form(None), metadata: str = Form("{}")):
+    filename = Path((file.filename or "Upload").replace(chr(92), "/")).name
+    normalized_filename = filename.casefold().replace(" ", "").replace("_", "")
+    # Keep the private filename out of source while retaining the upload exclusion.
+    if hashlib.sha256(normalized_filename.encode("utf-8", "surrogatepass")).hexdigest() == (
+        "3808c996c4847983d80c2242a118b1fe6e1ac04559a217f0bb4e8cbfb10b343b"
+    ):
+        raise HTTPException(403, "The confidential assignment file is excluded")
+    if source_type not in SUPPORTED_FILES:
+        raise HTTPException(415, "Unsupported file type")
     try:
-        meta = json.loads(metadata) if metadata else {}
-    except json.JSONDecodeError:
-        meta = {}
-
-    meta["original_filename"] = file.filename
-    meta["content_type"] = file.content_type
-
-    with get_db(settings.knowledge_brain_db_path) as conn:
-        conn.execute("""
-            INSERT INTO documents (id, source_type, source_id, source_uri, title, metadata, content_hash, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
-        """, (
-            document_id,
-            source_type,
-            source_id,
-            file.filename,
-            file.filename,
-            json.dumps(meta),
-            content_hash,
-        ))
-
-        conn.execute("""
-            INSERT INTO ingestion_jobs (id, document_id, stage, status, progress)
-            VALUES (?, ?, 'parse', 'running', 0)
-        """, (job_id, document_id))
-
-    # TODO: Trigger async processing (for now, return immediately)
-    # In production, this would be a background task
-
-    return IngestResponse(job_id=job_id, document_id=document_id, status="pending")
+        payload = await file.read(MAX_FILE_BYTES + 1)
+    finally:
+        await file.close()
+    if len(payload) > MAX_FILE_BYTES:
+        raise HTTPException(413, "File exceeds the 12 MiB ingest limit")
+    try:
+        fields = json.loads(metadata)
+        if not isinstance(fields, dict):
+            raise ValueError
+        sections = await asyncio.to_thread(parse_file, payload, source_type)
+        job, document = await asyncio.to_thread(index_document, source_type, filename, sections, source_id=source_id,
+                                                metadata={**fields, "original_filename": filename})
+    except (ValueError, RuntimeError, OSError, BadZipFile):
+        raise HTTPException(422, "Unable to read or index a supported document") from None
+    return IngestResponse(job_id=job, document_id=document, status="completed")
 
 
 @router.post("/ingest/url", response_model=IngestResponse)
 async def ingest_url(request: IngestUrlRequest):
-    """Ingest a URL."""
-    settings = get_settings()
-
-    document_id = str(uuid.uuid4())
-    job_id = str(uuid.uuid4())
-
-    meta = request.metadata or {}
-    meta["source_url"] = str(request.url)
-
-    with get_db(settings.knowledge_brain_db_path) as conn:
-        conn.execute("""
-            INSERT INTO documents (id, source_type, source_id, source_uri, title, metadata, content_hash, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
-        """, (
-            document_id,
-            request.source_type,
-            request.source_id,
-            str(request.url),
-            str(request.url),
-            json.dumps(meta),
-            "",  # Will be computed after fetch
-        ))
-
-        conn.execute("""
-            INSERT INTO ingestion_jobs (id, document_id, stage, status, progress)
-            VALUES (?, ?, 'fetch', 'running', 0)
-        """, (job_id, document_id))
-
-    return IngestResponse(job_id=job_id, document_id=document_id, status="pending")
+    url = str(request.url)
+    try:
+        reply = await public_fetch(url, max_bytes=3 * 1024 * 1024)
+    except FetchError as exc:
+        raise HTTPException(422, str(exc)) from None
+    mime = reply.headers.get("content-type", "").split(";", 1)[0].lower()
+    final_url = str(reply.request.url)
+    article = None
+    if mime in {"text/html", "application/xhtml+xml"}:
+        article = ContentExtractor(CrawlConfig(base_url=final_url, sitemap_url=final_url)).extract(reply.text, final_url)
+        sections, title = [(article.content, "Web article")], article.title
+    elif mime in {"text/plain", "text/markdown"}:
+        sections, title = [(reply.text, "Web page")], final_url
+    else:
+        raise HTTPException(415, "URL ingestion accepts public HTML and text")
+    try:
+        job, doc = await asyncio.to_thread(
+            index_document, "url", title, sections, source_uri=final_url, source_id=request.source_id,
+            metadata=request.metadata, article=article, supersede=True,
+        )
+    except ValueError:
+        raise HTTPException(422, "The page contained no indexable text") from None
+    return IngestResponse(job_id=job, document_id=doc, status="completed")
 
 
-@router.post("/ingest/sitemap", response_model=IngestResponse)
+@router.get("/documents/{document_id}/source", response_class=PlainTextResponse)
+def document_source(document_id: str):
+    with get_db(get_settings().knowledge_brain_db_path) as conn:
+        rows = conn.execute("""
+            SELECT c.content FROM chunks c JOIN documents d ON d.id=c.document_id
+            WHERE d.id=? AND d.status='completed' ORDER BY c.chunk_index
+        """, (document_id,)).fetchall()
+    if not rows:
+        raise HTTPException(404, "Document not found")
+    return "\n\n".join(row["content"] for row in rows)
+
+
+async def _background(config, ident):
+    try:
+        await execute_job(config, "full", ident)
+    except CrawlBusy:
+        pass
+    except Exception:
+        logger.exception("Background crawl failed")
+
+
+@router.post("/ingest/sitemap", status_code=202)
 async def ingest_sitemap(request: SitemapCrawlRequest, background_tasks: BackgroundTasks):
-    """Submit a sitemap for batch ingestion."""
-    settings = get_settings()
+    config = _website(request)
+    ident = queue_job(get_settings().knowledge_brain_db_path, "full")
+    background_tasks.add_task(_background, config, ident)
+    return {"job_id": ident, "status": "queued"}
 
-    # Validate URL
-    from urllib.parse import urlparse
-    parsed = urlparse(str(request.sitemap_url))
-    if not parsed.scheme or not parsed.netloc:
-        raise HTTPException(status_code=400, detail="Invalid sitemap URL")
 
-    job_id = str(uuid.uuid4())
-
-    # Create crawl config
-    config = CrawlConfig(
-        base_url=f"{parsed.scheme}://{parsed.netloc}",
-        sitemap_url=str(request.sitemap_url),
-        source_type="web",
-        max_concurrent=request.max_concurrent,
-        crawl_delay=request.crawl_delay,
-        request_timeout=request.request_timeout,
-        max_retries=request.max_retries,
-        max_articles=request.max_articles,
-        user_agent=request.user_agent,
-        respect_robots_txt=request.respect_robots_txt,
-        allowed_domains=request.allowed_domains,
-    )
-
-    # Run crawl in background
-    async def run_crawl():
-        try:
-            result = await run_sitemap_crawl(config, max_articles=request.max_articles)
-            logger.info(f"Crawl completed: {result.total_new} new, {result.total_updated} updated, {result.total_failed} failed")
-        except Exception as e:
-            logger.error(f"Crawl failed: {e}")
-
-    background_tasks.add_task(run_crawl)
-
-    return IngestResponse(job_id=job_id, document_id=job_id, status="pending")
+@router.get("/crawl/jobs/{job_id}")
+def crawl_job(job_id: str):
+    with get_db(get_settings().knowledge_brain_db_path) as conn:
+        row = conn.execute("SELECT * FROM crawl_runs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Crawl job not found")
+    return dict(row, counters=json.loads(row["counters"]))
 
 
 @router.post("/crawl/run", response_model=CrawlResultResponse)
 async def run_crawl(request: SitemapCrawlRequest):
-    """Run a sitemap crawl synchronously (for testing/pilot)."""
-    from urllib.parse import urlparse
-    parsed = urlparse(str(request.sitemap_url))
-    if not parsed.scheme or not parsed.netloc:
-        raise HTTPException(status_code=400, detail="Invalid sitemap URL")
-
-    config = CrawlConfig(
-        base_url=f"{parsed.scheme}://{parsed.netloc}",
-        sitemap_url=str(request.sitemap_url),
-        source_type="web",
-        max_concurrent=request.max_concurrent,
-        crawl_delay=request.crawl_delay,
-        request_timeout=request.request_timeout,
-        max_retries=request.max_retries,
-        max_articles=request.max_articles,
-        user_agent=request.user_agent,
-        respect_robots_txt=request.respect_robots_txt,
-        allowed_domains=request.allowed_domains,
-    )
-
-    result = await run_sitemap_crawl(config, max_articles=request.max_articles)
-
-    return CrawlResultResponse(
-        total_discovered=result.total_discovered,
-        total_processed=result.total_processed,
-        total_new=result.total_new,
-        total_updated=result.total_updated,
-        total_skipped=result.total_skipped,
-        total_failed=result.total_failed,
-        errors=result.errors,
-        duration_seconds=result.duration_seconds,
-    )
+    try:
+        result = await execute_job(_website(request), "full")
+    except CrawlBusy as exc:
+        raise HTTPException(409, str(exc)) from None
+    return asdict(result)
 
 
-@router.post("/sync/incremental", response_model=SyncResultResponse)
+@router.post("/sync/incremental", response_model=CrawlResultResponse)
 async def run_incremental_sync(request: SitemapCrawlRequest):
-    """Run incremental synchronization."""
-    from urllib.parse import urlparse
-    parsed = urlparse(str(request.sitemap_url))
-    if not parsed.scheme or not parsed.netloc:
-        raise HTTPException(status_code=400, detail="Invalid sitemap URL")
-
-    config = CrawlConfig(
-        base_url=f"{parsed.scheme}://{parsed.netloc}",
-        sitemap_url=str(request.sitemap_url),
-        source_type="web",
-        max_concurrent=request.max_concurrent,
-        crawl_delay=request.crawl_delay,
-        request_timeout=request.request_timeout,
-        max_retries=request.max_retries,
-        max_articles=request.max_articles,
-        user_agent=request.user_agent,
-        respect_robots_txt=request.respect_robots_txt,
-        allowed_domains=request.allowed_domains,
-    )
-
-    result = await crawler_run_incremental_sync(config)
-
-    return SyncResultResponse(
-        total_discovered=result.total_discovered,
-        total_processed=result.total_processed,
-        total_new=result.total_new,
-        total_updated=result.total_updated,
-        total_skipped=result.total_skipped,
-        total_failed=result.total_failed,
-        errors=result.errors,
-        duration_seconds=result.duration_seconds,
-    )
+    try:
+        result = await execute_job(_website(request), "sync")
+    except CrawlBusy as exc:
+        raise HTTPException(409, str(exc)) from None
+    return asdict(result)
 
 
 @router.get("/ingest/{job_id}", response_model=IngestJobStatus)

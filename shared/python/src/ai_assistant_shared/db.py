@@ -202,6 +202,34 @@ def init_knowledge_brain_db(db_path: Path) -> None:
             )
         """)
 
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS crawl_runs (
+                id TEXT PRIMARY KEY, sitemap_url TEXT NOT NULL, mode TEXT NOT NULL,
+                status TEXT NOT NULL, counters TEXT NOT NULL DEFAULT '{}',
+                started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, finished_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS article_images (
+                document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                url TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '',
+                content_hash TEXT, status TEXT NOT NULL DEFAULT 'pending', reason TEXT,
+                description TEXT, model TEXT, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (document_id, url)
+            );
+            CREATE INDEX IF NOT EXISTS idx_article_images_status ON article_images(status);
+            CREATE TABLE IF NOT EXISTS kb_expert_reviews (
+                id TEXT PRIMARY KEY, conversation_id TEXT, query TEXT NOT NULL, reason TEXT NOT NULL,
+                feedback_id TEXT REFERENCES expert_feedback(id), status TEXT NOT NULL DEFAULT 'pending',
+                memory_document_id TEXT REFERENCES documents(id), reviewer TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, reviewed_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_kb_reviews_status ON kb_expert_reviews(status);
+            CREATE TABLE IF NOT EXISTS kb_conversation_turns (
+                id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL, question TEXT NOT NULL,
+                answer TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_kb_turns_session ON kb_conversation_turns(conversation_id, id);
+        """)
+
         # Prompt versions
         conn.execute("""
             CREATE TABLE IF NOT EXISTS prompt_versions (

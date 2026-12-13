@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import json
+
 import numpy as np
 import pytest
 
@@ -39,9 +41,11 @@ async def test_search_and_answer_use_document_citations_and_rank_scores(tmp_path
     assert result.results[0].citation.title == "Article 0"
     assert result.results[0].citation.source_uri == "https://example.com/0"
 
-    llm = SimpleNamespace(complete=AsyncMock(return_value=SimpleNamespace(content="See membership pricing [1].")))
+    llm = SimpleNamespace(complete=AsyncMock(return_value=SimpleNamespace(content=json.dumps({"abstain": False, "answer": "See membership pricing.", "evidence": [{"source": 1, "quote": "Membership pricing and membership."}]}))))
     registry = SimpleNamespace(get_llm=lambda: llm)
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(model_registry=registry)))
     answer = await routes.answer(routes.AnswerRequest(query="membership"), request)
-    assert answer.citations == result.results
+    assert [hit.document_id for hit in answer.citations] == ["0"]
+    assert answer.conversation_id and not answer.abstained
+    assert answer.answer.endswith("[1]")
     llm.complete.assert_awaited_once()

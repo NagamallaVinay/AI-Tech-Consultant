@@ -141,7 +141,7 @@ notepad .env
 
 ## Configuration
 
-Copy `.env.example` to the ignored root `.env` and set `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, and `NVIDIA_API_KEY` locally. Claude is the default for text. Gemini is the default for vision and can be selected explicitly for supporting text operations. Nemotron is selected explicitly for comparisons. MiniLM provides local embeddings.
+Copy `.env.example` to the ignored root `.env` and set `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, and `NVIDIA_API_KEY` locally. Gemini is the explicitly configured development provider for text and vision. The official Claude adapter stays available for explicit selection when credits permit. Nemotron is selected explicitly for comparisons. MiniLM provides local embeddings.
 
 Each provider has a request cap, a per-request output cap, and a total estimated token reservation budget per registry lifetime. The request cap counts retries. Completed non-stream responses can be reused from a bounded in-memory cache. Automatic fallback is disabled. Set a provider's request cap to zero for offline startup and health checks.
 
@@ -153,6 +153,8 @@ Each provider has a request cap, a per-request output cap, and a total estimated
 ```
 
 Run the dashboard production build from its directory with `npm run build`. The startup script accepts `-NoBrowser`, `-PassThru`, and `-LogDirectory`. The four service port environment variables can override the local defaults.
+
+For the public Knowledge Brain source, run "python scripts/knowledge_crawler.py full-and-daily" as a separate worker. Resume uses the saved checkpoint. The API exposes crawl progress, optional bounded image processing, and a token-protected expert review queue.
 
 ### Project Structure
 ```

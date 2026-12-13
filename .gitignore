@@ -107,3 +107,4 @@ temp/
 
 # Justfile local overrides
 justfile.local
+*.crawl.lock

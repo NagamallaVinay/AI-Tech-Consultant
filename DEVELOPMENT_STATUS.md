@@ -1,5 +1,38 @@
 # Development Status Report
 
+## Phase 3D-C Knowledge Brain completion
+
+**Date** 2026-12-13 (IST)
+
+- **Crawler and daily sync.** The dedicated `full-and-daily` worker resumed the Brilliant Directories support sitemap and checkpoints each URL. A process lock prevents duplicate crawls and syncs. The worker uses one request at a time, at least two seconds between pages, robots rules, and bounded retries. At 12:24 IST, the active worker had checkpointed **419 of 1,719 URLs**, with **one failed URL retained for retry**. The local database passed SQLite quick integrity and foreign-key checks. Incremental sync removes missing sources only after complete sitemap discovery, sends conditional requests, and checks the full source. Its daily timer uses persisted run history. A live daily cycle has not elapsed.
+- **Images and provider.** Gemini is explicitly configured for temporary text and vision development. The official Claude adapter remains available, with automatic fallback disabled. Two live Gemini requests returned HTTP 200. One publicly documented screenshot was described and indexed (1,108 input and 92 output tokens), and one grounded answer on free trial periods cited its verified source (1,092 input and 103 output tokens). At the checkpoint, one image was described and 3,289 remained pending. The queue links images to documents, caches descriptions by image hash and model, enforces a durable daily attempt limit, and exposes status for pending, deferred, skipped and failed work. Remaining images are processed through the bounded image endpoint. The crawl worker makes no model calls.
+- **Knowledge workflows.** File and public URL ingestion index readable text and return durable job records. The chatbot maintains bounded conversation history, verifies quotes before attributing sources, abstains on unsupported requests and opens an expert review. Only a token-authorized approval indexes a correction. Removed documents are excluded from keyword, vector, hybrid and MCP retrieval. Regression tests exercise unsupported questions and injection in addition to ingestion, quote validation, image caching, and review authorization.
+- **Retrieval benchmark.** On a fixed snapshot of 363 documents and 449 chunks with embeddings, local MiniLM hybrid search put the independently labelled source in the top five for **21/24 questions (87.5% Recall`5)**. **MRR`5 was 0.6632**, and the separate full-ranking run gave **MRR 0.6758**. Warm local top-five latency, including query embedding, was **49.76 ms median / 107.94 ms p95**. Labels were fixed before measurement and identify one relevant source per question. Snapshot SHA-256 `cba602b87e572d420522bad4998ec857b6251cfca8467e5497cc8c913943a5bb`. Re-run locally with `python scripts/evaluate_knowledge.py --snapshot data/phase3d-c-retrieval.db --reuse-snapshot`.
+- **Verification and boundaries.** The offline suite passed 65 Python and seven Inbox tests. All TypeScript checks and the dashboard production build passed. No Claude inference, billing changes, credential disclosure occurred. Source and benchmark cases are versioned locally. The live database, SQLite sidecars, ignored evaluation snapshot, and runtime caches are excluded from Git.
+
+**Still pending.** The worker is completing the full crawl and will perform its next incremental pass on the daily timer while it remains running. No live removal or daily-cycle execution was observed during this phase. The queued images are awaiting bounded processing.
+
+## Phase 3D-B controlled live verification
+
+**Date** 2026-12-13 (IST)
+
+**Result.** Gemini completed text and vision probes. NVIDIA completed the comparison probe. Claude produced no completed generation. No fallback or model substitution occurred.
+
+| Inference | Result | Latency | Input / output tokens | Estimated USD |
+| --- | --- | ---: | ---: | ---: |
+| Claude basic text | No completed generation | 528 ms | Not measured | Not measured |
+| Claude structured JSON | Skipped after the failed text probe | — | — | — |
+| Gemini basic text | HTTP 200, expected short reply | 1,437 ms | 5 / 1 | $0.0000040 |
+| Gemini vision | HTTP 200, identified red in a synthetic 32 ? 32 PNG | 1,532 ms | 1,098 / 1 | $0.0003319 |
+| Gemini structured JSON | HTTP 200, parsed and matched the expected object using JSON MIME mode | 944 ms | 7 / 9 | $0.0000246 |
+| NVIDIA basic text | HTTP 200, expected short reply | 736 ms | 20 / 14, including 11 reasoning tokens in output | $0.0000480 using the repository heuristic. Provider price and charge unverified. |
+
+The three Gemini probes totalled **$0.0003605** using reference token rates. Costs in the table are estimates.
+
+The run made one Claude attempt, three Gemini attempts and one NVIDIA attempt, with zero retries. It used synthetic text and a generated image.
+
+**Regression.** `scripts/test.ps1 -PythonOnly` passed all 60 tests, including provider adapters, request budgets, caching, explicit routing, and RAG. No application code or configuration changed in Phase 3D-B.
+
 ## Phase 3D-A verified baseline
 
 **Date** 2026-12-13 (IST)
@@ -13,7 +46,7 @@
 
 ### Remaining Phase 3D work
 
-- Verify provider access and model IDs only in a separately authorized live test. The historical credential revocation and rotation status was not verified.
+- Phase 3D-B records completed generations and probes that could not be evaluated.
 - Complete file and URL ingestion, wire Gemini image processing, add durable background crawl progress, and remove the incremental pilot sampling limit after testing a bounded full crawl.
 - Implement structured Inbox classification and grounded drafts, and wire Meeting extraction through estimates and mandatory proposal approval.
 - Add the retrieval benchmark and evaluation cases, and wire dashboard evaluation and MCP API routes.

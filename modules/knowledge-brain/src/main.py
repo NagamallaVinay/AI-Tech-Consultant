@@ -17,6 +17,7 @@ from knowledge_brain.api.routes_ingest import router as ingest_router
 from knowledge_brain.api.routes_search import router as search_router
 from knowledge_brain.api.routes_feedback import router as feedback_router
 from knowledge_brain.api.routes_sync import router as sync_router
+from knowledge_brain.api.routes_images import router as images_router
 
 # Configure logging
 logging.basicConfig(
@@ -99,7 +100,9 @@ async def global_exception_handler(request: Request, exc: Exception):
 @app.middleware("http")
 async def prompt_injection_check(request: Request, call_next):
     settings = get_settings()
-    if settings.prompt_injection_detection and request.method in ("POST", "PUT", "PATCH"):
+    if (settings.prompt_injection_detection and request.method in ("POST", "PUT", "PATCH")
+            and request.headers.get("content-type", "").split(";", 1)[0] == "application/json"
+            and request.url.path in {"/api/v1/search", "/api/v1/answer"}):
         body = await request.body()
         if body:
             try:
@@ -138,6 +141,7 @@ app.include_router(ingest_router, prefix="/api/v1")
 app.include_router(search_router, prefix="/api/v1")
 app.include_router(feedback_router, prefix="/api/v1")
 app.include_router(sync_router, prefix="/api/v1")
+app.include_router(images_router, prefix="/api/v1")
 
 
 if __name__ == "__main__":

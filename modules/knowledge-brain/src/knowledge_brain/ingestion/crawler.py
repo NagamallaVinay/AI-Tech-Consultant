@@ -8,6 +8,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from email.utils import format_datetime, parsedate_to_datetime
 from typing import Any, Optional
 from urllib.parse import urljoin, urlparse
 from xml.etree import ElementTree as ET
@@ -75,6 +76,7 @@ class CrawlResult:
     total_updated: int = 0
     total_skipped: int = 0
     total_failed: int = 0
+    total_removed: int = 0
     errors: list[dict] = field(default_factory=list)
     duration_seconds: float = 0.0
 
@@ -103,11 +105,13 @@ class RobotsTxtParser:
             resp = await client.get(robots_url, timeout=10.0)
             if resp.status_code == 200:
                 rules = self._parse_robots_txt(resp.text)
-            else:
+            elif resp.status_code in {404, 410}:
                 rules = {"allow_all": True}
+            else:
+                return False
         except Exception as e:
             logger.warning(f"Failed to fetch robots.txt for {base_url}: {e}")
-            rules = {"allow_all": True}
+            return False
 
         self._cache[base_url] = (time.time(), rules)
         return self._check_rules(rules, url, user_agent)
@@ -324,8 +328,9 @@ class ContentExtractor:
 class SitemapCrawler:
     """Production-quality asynchronous sitemap crawler."""
 
-    def __init__(self, config: CrawlConfig):
+    def __init__(self, config: CrawlConfig, progress=None):
         self.config = config
+        self.progress = progress
         self.sitemap_parser = SitemapParser()
         self.content_extractor = ContentExtractor(config)
         self.robots_parser = RobotsTxtParser()
@@ -334,12 +339,14 @@ class SitemapCrawler:
         self.checkpoint: Optional[CrawlCheckpoint] = None
         self._stop_requested = False
         self._discovery_complete = True
+        self._next_request = 0.0
 
     async def __aenter__(self):
         self.client = httpx.AsyncClient(
             timeout=httpx.Timeout(self.config.request_timeout),
             headers={"User-Agent": self.config.user_agent},
-            follow_redirects=True,
+            follow_redirects=False,
+            trust_env=False,
         )
         self.semaphore = asyncio.Semaphore(self.config.max_concurrent)
         return self
@@ -379,7 +386,9 @@ class SitemapCrawler:
 
             try:
                 logger.info(f"Fetching sitemap: {current_sitemap}")
-                resp = await self.client.get(current_sitemap, timeout=30.0)
+                if self._should_exclude(current_sitemap):
+                    raise ValueError("Sitemap is outside the approved host or path")
+                resp = await self._request(current_sitemap, {})
                 resp.raise_for_status()
 
                 urls, nested = self.sitemap_parser.parse_sitemap(resp.text, current_sitemap, strict=True)
@@ -405,7 +414,7 @@ class SitemapCrawler:
                 filtered.append(url_data)
 
         logger.info(f"Discovered {len(filtered)} URLs from {len(processed_sitemaps)} sitemap(s)")
-        return filtered
+        return list({u["loc"]: u for u in filtered}.values())
 
     def _load_checkpoint(self, sitemap_url: str) -> Optional[CrawlCheckpoint]:
         """Load checkpoint from database."""
@@ -440,57 +449,42 @@ class SitemapCrawler:
 
         with get_db(settings.knowledge_brain_db_path) as conn:
             conn.execute("""
-                INSERT OR REPLACE INTO crawl_checkpoints (sitemap_url, checkpoint_data)
+                INSERT INTO crawl_checkpoints (sitemap_url, checkpoint_data)
                 VALUES (?, ?)
+                ON CONFLICT(sitemap_url) DO UPDATE SET checkpoint_data=excluded.checkpoint_data,updated_at=CURRENT_TIMESTAMP
             """, (checkpoint.sitemap_url, json.dumps(data)))
 
-    async def _fetch_with_retry(self, url: str, headers: Optional[dict] = None) -> Optional[httpx.Response]:
-        """Fetch URL with retry logic, rate limiting, and conditional headers."""
+    async def _request(self, url: str, headers: dict) -> httpx.Response:
         async with self.semaphore:
-            # Check robots.txt
-            if self.config.respect_robots_txt:
-                allowed = await self.robots_parser.can_fetch(self.client, url, self.config.user_agent)
-                if not allowed:
-                    logger.warning(f"Robots.txt disallows: {url}")
-                    return None
+            await asyncio.sleep(max(0, self._next_request - time.monotonic()))
+            delay = self.robots_parser.get_crawl_delay(self.client, url, self.config.user_agent) or 0
+            self._next_request = time.monotonic() + max(delay, self.config.crawl_delay)
+            return await self.client.get(url, timeout=self.config.request_timeout, headers=headers)
 
-                # Check crawl delay
-                delay = self.robots_parser.get_crawl_delay(self.client, url, self.config.user_agent)
-                if delay:
-                    await asyncio.sleep(delay)
-
-        # Apply configured crawl delay
-        await asyncio.sleep(self.config.crawl_delay)
-
-        request_headers = headers or {}
-
-        last_exception = None
+    async def _fetch_with_retry(self, url: str, headers: Optional[dict] = None) -> Optional[httpx.Response]:
+        """Keep requests serialized within the crawl delay and retry transient failures only."""
+        if self._should_exclude(url):
+            return httpx.Response(451)
+        if self.config.respect_robots_txt and not await self.robots_parser.can_fetch(self.client, url, self.config.user_agent):
+            return httpx.Response(451)
         for attempt in range(self.config.max_retries + 1):
             try:
-                resp = await self.client.get(url, timeout=self.config.request_timeout, headers=request_headers)
-                if resp.status_code == 304:
-                    return resp
-                if resp.status_code == 429:
-                    if attempt < self.config.max_retries:
-                        delay = 2 ** attempt
-                        logger.warning(f"Rate limited, retrying in {delay}s")
-                        await asyncio.sleep(delay)
-                        continue
-                resp.raise_for_status()
-                return resp
-            except httpx.HTTPStatusError as e:
-                if e.response.status_code == 429 and attempt < self.config.max_retries:
-                    delay = 2 ** attempt
-                    logger.warning(f"Rate limited, retrying in {delay}s")
-                    await asyncio.sleep(delay)
-                    continue
-                logger.error(f"HTTP error for {url}: {e}")
-                return None
-            except Exception as e:
-                logger.warning(f"Request failed for {url}: {e}")
-                if attempt < self.config.max_retries:
-                    await asyncio.sleep(2 ** attempt)
-                    continue
+                response = await self._request(url, headers or {})
+                if response.status_code in {200, 304, 404, 410}:
+                    return response
+                if response.status_code != 429 and response.status_code < 500:
+                    return None
+                retry_after = response.headers.get("Retry-After", "")
+                if retry_after.isdigit():
+                    wait = float(retry_after)
+                else:
+                    try:
+                        wait = parsedate_to_datetime(retry_after).timestamp() - time.time()
+                    except (TypeError, ValueError, OverflowError):
+                        wait = 0.0
+            except httpx.RequestError:
+                wait = 0.0
+            self._next_request = max(self._next_request, time.monotonic() + max(wait, 2 ** attempt))
         return None
 
     async def _process_article(self, url_data: dict) -> tuple[bool, str, Optional[ArticleData]]:
@@ -511,7 +505,14 @@ class SitemapCrawler:
 
         if existing:
             if existing["status"] != "removed" and existing["last_modified"]:
-                headers["If-Modified-Since"] = existing["last_modified"]
+                value = existing["last_modified"]
+                try:
+                    timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                    if timestamp.tzinfo is None:
+                        timestamp = timestamp.replace(tzinfo=timezone.utc)
+                    headers["If-Modified-Since"] = format_datetime(timestamp.astimezone(timezone.utc), usegmt=True)
+                except ValueError:
+                    headers["If-Modified-Since"] = value
             if existing["status"] != "removed" and existing["etag"]:
                 headers["If-None-Match"] = existing["etag"]
 
@@ -519,8 +520,14 @@ class SitemapCrawler:
         resp = await self._fetch_with_retry(url, headers)
         if resp is None:
             return False, "failed", None
-        if resp.status_code == 304:
+        if resp.status_code in {304, 451}:
             return False, "skipped", None
+        if resp.status_code in {404, 410}:
+            with get_db(settings.knowledge_brain_db_path) as conn:
+                changed = conn.execute(
+                    "UPDATE documents SET status = 'removed' WHERE source_uri = ? AND status != 'removed'", (url,)
+                ).rowcount
+            return False, "removed" if changed else "skipped", None
 
         # Update lastmod/etag from response headers
         if resp.headers.get("last-modified"):
@@ -546,6 +553,7 @@ class SitemapCrawler:
                             last_modified = COALESCE(?, last_modified), etag = COALESCE(?, etag)
                         WHERE id = ?
                     """, (lastmod, etag, existing["id"]))
+                    self._queue_images(conn, existing["id"], article)
                     return False, "skipped", None
                 else:
                     # Updated - update
@@ -569,6 +577,7 @@ class SitemapCrawler:
                     """, (existing["id"],))
                     conn.execute("DELETE FROM chunks WHERE document_id = ?", (existing["id"],))
                     self._store_chunks(conn, existing["id"], article)
+                    self._queue_images(conn, existing["id"], article, refresh=True)
                     return False, "updated", article
             else:
                 # New document
@@ -594,9 +603,30 @@ class SitemapCrawler:
                     etag,
                 ))
                 self._store_chunks(conn, document_id, article)
+                self._queue_images(conn, document_id, article)
                 return True, "new", article
 
         return False, "failed", None
+
+    @staticmethod
+    def _queue_images(conn, document_id: str, article: ArticleData, *, refresh: bool = False):
+        images = [(image.get("url") or image.get("src"), image) for image in article.image_urls]
+        images = [(url, image) for url, image in images if url and urlparse(url).scheme in {"http", "https"}][:40]
+        if refresh:
+            conn.execute("""
+                UPDATE article_images SET status='pending',reason=NULL
+                WHERE document_id=? AND status='described'
+            """, (document_id,))
+            current = {url for url, _ in images}
+            previous = conn.execute("SELECT url FROM article_images WHERE document_id = ?", (document_id,)).fetchall()
+            for old in previous:
+                if old["url"] not in current:
+                    conn.execute("DELETE FROM article_images WHERE document_id = ? AND url = ?", (document_id, old["url"]))
+        conn.executemany("""
+            INSERT INTO article_images(document_id,url,alt,context) VALUES (?,?,?,?)
+            ON CONFLICT(document_id,url) DO UPDATE SET alt=excluded.alt,context=excluded.context
+        """, [(document_id,url,(image.get("alt") or image.get("alt_text") or "")[:300],
+                (image.get("context") or "")[:300]) for url,image in images])
 
     def _store_chunks(self, conn, document_id: str, article: ArticleData):
         """Store article chunks with embeddings."""
@@ -683,7 +713,7 @@ class SitemapCrawler:
 
             try:
                 is_new, status, article = await self._process_article(url_data)
-                if status in {"new", "updated", "skipped"}:
+                if status in {"new", "updated", "skipped", "removed"}:
                     self.checkpoint.processed_urls.add(url)
                     self.checkpoint.failed_urls.pop(url, None)
 
@@ -693,6 +723,8 @@ class SitemapCrawler:
                     result.total_updated += 1
                 elif status == "skipped":
                     result.total_skipped += 1
+                elif status == "removed":
+                    result.total_removed += 1
                 else:
                     result.total_failed += 1
                     self.checkpoint.failed_urls[url] = "processing_failed"
@@ -705,9 +737,10 @@ class SitemapCrawler:
                 result.errors.append({"url": url, "error": str(e)})
                 self.checkpoint.failed_urls[url] = str(e)
 
-            # Save checkpoint periodically
-            if i % 10 == 0:
-                self._save_checkpoint(self.checkpoint)
+            self.checkpoint.updated_at = datetime.now(timezone.utc).isoformat()
+            self._save_checkpoint(self.checkpoint)
+            if self.progress:
+                self.progress(result, self.checkpoint)
 
             # Progress logging
             if (i + 1) % 20 == 0 or (i + 1) == len(to_process):
@@ -717,71 +750,51 @@ class SitemapCrawler:
         self.checkpoint.updated_at = datetime.now(timezone.utc).isoformat()
         self._save_checkpoint(self.checkpoint)
 
-        result.duration_seconds = time.time() - time.time() + time.time() - start_time
+        result.duration_seconds = time.time() - start_time
         return result
 
     async def incremental_sync(self) -> CrawlResult:
         """Perform incremental synchronization."""
         logger.info("Starting incremental sync...")
-        # Re-discover all URLs
+        start = time.monotonic()
         discovered = await self.discover_urls()
-
+        if not self._discovery_complete:
+            return CrawlResult(total_failed=1, errors=[{"error": "Sitemap discovery incomplete; sync deferred"}])
         settings = get_settings()
+        result = CrawlResult(total_discovered=len(discovered))
+        by_url = {entry["loc"]: entry for entry in discovered}
         with get_db(settings.knowledge_brain_db_path) as conn:
-            # Get all existing document URLs
-            existing = conn.execute("SELECT source_uri FROM documents WHERE source_type = 'web'").fetchall()
+            existing = conn.execute("SELECT source_uri, status FROM documents WHERE source_type = 'web'").fetchall()
             existing_urls = {row["source_uri"] for row in existing}
-
-        discovered_urls = {u["loc"] for u in discovered}
-
-        # Find removed
-        managed_hosts = {urlparse(self.config.base_url).netloc}
-        managed_hosts.update(urlparse(url).netloc for url in discovered_urls)
-        removed = {url for url in existing_urls - discovered_urls if url and urlparse(url).netloc in managed_hosts}
-        if self._discovery_complete and removed:
-            logger.info(f"Found {len(removed)} removed articles")
-            with get_db(settings.knowledge_brain_db_path) as conn:
-                for url in removed:
-                    conn.execute("UPDATE documents SET status = 'removed' WHERE source_uri = ?", (url,))
-
-        # Find new and updated
-        new_urls = discovered_urls - existing_urls
-        existing_urls_intersect = existing_urls & discovered_urls
-
-        logger.info(f"Sync: {len(new_urls)} new, {len(existing_urls_intersect)} existing, {len(removed)} removed")
-
-        # Process new and check existing for updates
-        result = CrawlResult()
-        result.total_discovered = len(discovered)
-
-        # Process new
-        for url in sorted(new_urls)[:self.config.max_articles]:
-            url_data = next((u for u in discovered if u["loc"] == url), {"loc": url})
-            is_new, status, _ = await self._process_article(url_data)
-            if status == "new":
-                result.total_new += 1
-            elif status == "failed":
-                result.total_failed += 1
-            elif status == "skipped":
-                result.total_skipped += 1
+            managed_host = urlparse(self.config.base_url).hostname
+            removed = [
+                (row["source_uri"],) for row in existing if row["status"] != "removed"
+                and row["source_uri"] and urlparse(row["source_uri"]).hostname == managed_host
+                and row["source_uri"] not in by_url
+            ]
+            conn.executemany("UPDATE documents SET status = 'removed' WHERE source_uri = ?", removed)
+            result.total_removed = len(removed)
+        order = sorted(by_url, key=lambda url: (url in existing_urls, url))[:self.config.max_articles]
+        fields = {"new": "total_new", "updated": "total_updated", "skipped": "total_skipped",
+                  "failed": "total_failed", "removed": "total_removed"}
+        for url in order:
+            if self._stop_requested:
+                break
+            try:
+                _, status, _ = await self._process_article(by_url[url])
+            except Exception as exc:
+                status = "failed"
+                result.errors.append({"url": url, "error": type(exc).__name__})
+            field = fields[status]
+            setattr(result, field, getattr(result, field) + 1)
             result.total_processed += 1
-
-        # Check existing for updates (sample first 50 for pilot)
-        for url in sorted(existing_urls_intersect)[:50]:
-            url_data = next((u for u in discovered if u["loc"] == url), {"loc": url})
-            is_new, status, _ = await self._process_article(url_data)
-            if status == "updated":
-                result.total_updated += 1
-            elif status == "failed":
-                result.total_failed += 1
-            elif status == "skipped":
-                result.total_skipped += 1
-            result.total_processed += 1
-
+            if self.progress:
+                self.progress(result, None)
+        result.duration_seconds = time.monotonic() - start
         return result
 
 
-async def run_sitemap_crawl(config: CrawlConfig, max_articles: int = 20) -> CrawlResult:
+async def run_sitemap_crawl(config: CrawlConfig, max_articles: int | None = None) -> CrawlResult:
     """Run a sitemap crawl with the given config."""
     async with SitemapCrawler(config) as crawler:
         return await crawler.crawl(max_articles=max_articles)

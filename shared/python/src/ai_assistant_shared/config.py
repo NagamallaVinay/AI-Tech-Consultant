@@ -108,6 +108,9 @@ class Settings(BaseSettings):
     kb_max_retries: int = Field(default=3, alias="KB_MAX_RETRIES")
     kb_sitemap_batch_size: int = Field(default=20, alias="KB_SITEMAP_BATCH_SIZE")
 
+    kb_expert_review_token: str | None = Field(default=None, alias="KB_EXPERT_REVIEW_TOKEN", repr=False)
+    kb_vision_daily_limit: int = Field(default=3, ge=0, le=20, alias="KB_VISION_DAILY_LIMIT")
+
     # Inbox Agent
     ia_autonomy_threshold: int = Field(default=20, alias="IA_AUTONOMY_THRESHOLD")
     ia_risk_threshold: float = Field(default=0.7, alias="IA_RISK_THRESHOLD")
