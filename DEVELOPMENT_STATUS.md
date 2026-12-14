@@ -1,5 +1,23 @@
 # Development Status Report
 
+## Knowledge Brain free-trial incident
+
+**Date** 2026-12-14 (IST)
+
+- The manual setup question took 49,105 ms and was queued as `unsupported_or_unverified`. That outcome combines explicit model abstention with rejected evidence, and the old backend did not retain the model reply or the specific validation result. The definition question took 4,270 ms and displayed `provider_unavailable`. The old backend handled local limits, upstream HTTP errors, transport failures and empty generations with that same reason. Available logs did not retain the upstream status or finish reason for that request. The dashboard also labeled provider failures as insufficient evidence, which obscured the distinction.
+- The active database held 1,712 documents, 2,777 chunks and 2,777 embeddings. The completed [Free Trial Period article](https://support.brilliantdirectories.com/support/solutions/articles/12000046572-free-trial-period) had three chunks. The article's first chunk passed the evidence filter for both questions and contained the full setup procedure within the prompt window. It ranked second behind the folder summary for both questions. The respective hybrid scores were 0.6637 and 0.5931 for the article and 0.6663 and 0.6026 for the folder. The original service's warm search API took 159 and 147 ms client-side. SQLite used the NumPy vector fallback.
+- The application used Gemini 3.5 Flash-Lite for live text. Both verification requests completed. The answer route previously requested a 384-token output budget.
+- Fixed a reproduced validation defect that discarded earlier exact quotes when several steps came from one chunk. Every excerpt still requires an exact match against its supplied passage before publication. The prompt requests excerpts directly, allows up to five, and uses a 768-token output limit inside the existing application cap. Gemini text completions require a normal finish, and the backend now records safe HTTP status, finish reason, token counts, and answer phase timings. The dashboard distinguishes provider unavailability from an unverified answer.
+- Cached embedding startup had been rechecking the remote model repository. A controlled constructor comparison took 306 ms from cache and 6,276 ms with the old remote lookup enabled. The loader now checks local model files first and retains download on a cache miss. The historical 49,105 ms request had no phase timings, so its exact breakdown remains unknown.
+- Verified both questions over HTTP on a fresh instance of the actual FastAPI application using an isolated SQLite backup of the active index. Startup to readiness took 29,059 ms. The pre-existing service was left running. The verification instance made exactly two Gemini inference requests within the existing allowance. Both Gemini responses returned HTTP 200 with `STOP` and zero thought tokens. Billing settings and provider selection stayed as configured.
+
+| Question | Verified answer summary | Citation | Retrieval / provider / API / client |
+|---|---|---|---|
+| How can I configure a free trial period for a membership plan in Brilliant Directories? | Open **Finance → Membership Plans**, edit the plan, and select **Sign Ups & Upgrades**. Set **Enable Free Trial Period** to **Yes** for New Signups, Plan Changes, or both. Enter the **Number of Free Trial Days** and save. The API returned all four steps as exact excerpts. | [Free Trial Period](https://support.brilliantdirectories.com/support/solutions/articles/12000046572-free-trial-period), chunk 0, score 0.6637 | 4,853 / 1,221 / 6,088 / 6,101 ms |
+| What is the Free Trial Period in Brilliant Directories? | The add-on lets administrators offer a specified number of free days on individual paid membership plans. The API returned the article's definition as an exact excerpt. | [Free Trial Period](https://support.brilliantdirectories.com/support/solutions/articles/12000046572-free-trial-period), chunk 0, score 0.5931 | 2,198 / 838 / 3,113 / 3,120 ms |
+
+- All 108 Python tests passed, including new regressions for multiple verified excerpts from one chunk and rejection of truncated Gemini text. The dashboard passed TypeScript checking with output disabled.
+
 ## Phase 8-A Documentation and submission preparation
 
 **Date** 2026-12-14 (IST)

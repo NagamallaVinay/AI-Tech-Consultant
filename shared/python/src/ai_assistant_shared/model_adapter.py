@@ -910,15 +910,25 @@ class GeminiAdapter(ModelAdapter, VisionAdapter):
         response = await self._client.post(
             f"{self._base_url}/models/{self._model}:generateContent", json=payload, headers=self._headers,
         )
+        latency_ms = round(1000 * (time.perf_counter() - start))
+        if response.is_error:
+            logger.warning("Gemini model=%s HTTP status=%d latency_ms=%d", self._model, response.status_code, latency_ms)
         response.raise_for_status()
         data = response.json()
+        candidates = data.get("candidates") or []
+        finish = candidates[0].get("finishReason") if candidates else None
+        usage = data.get("usageMetadata", {})
+        logger.info("Gemini model=%s HTTP status=%d finish=%s input=%d output=%d thought=%d latency_ms=%d cached=%s",
+                    self._model, response.status_code,
+                    finish if finish in ("STOP", "MAX_TOKENS", "SAFETY", "RECITATION") else "other_or_missing",
+                    usage.get("promptTokenCount", 0), usage.get("candidatesTokenCount", 0),
+                    usage.get("thoughtsTokenCount", 0), latency_ms, response.headers.get("x-model-cache") == "hit")
         content = self._text(data)
         if not content:
             raise RuntimeError("Gemini returned no text")
-        usage = data.get("usageMetadata", {})
         return ModelResponse(
             content=content, model=self._model, provider=self.provider_name,
-            latency_ms=int((time.perf_counter() - start) * 1000),
+            latency_ms=latency_ms,
             input_tokens=usage.get("promptTokenCount", 0),
             output_tokens=usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0),
             cost_usd=0.0, raw_response=data, cached=response.headers.get("x-model-cache") == "hit",
@@ -929,6 +939,8 @@ class GeminiAdapter(ModelAdapter, VisionAdapter):
         max_tokens: int = 1024, json_mode: bool = False,
     ) -> ModelResponse:
         result = await self._generate(self._payload([{"text": prompt}], system_prompt, temperature, max_tokens, json_mode))
+        if result.raw_response["candidates"][0].get("finishReason") != "STOP":
+            raise ValueError("Gemini did not complete the text response")
         if json_mode and not isinstance(json.loads(result.content), dict):
             raise ValueError("Gemini did not return a JSON object")
         return result

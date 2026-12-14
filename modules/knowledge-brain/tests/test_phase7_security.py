@@ -30,6 +30,18 @@ def test_grounded_answer_cannot_publish_extra_model_claims():
     assert citations[0].citation.source_uri == row["document_uri"]
 
 
+def test_grounded_answer_keeps_each_verified_step_from_one_chunk():
+    first = "Open the membership plan."
+    second = "Set the trial duration and save changes."
+    row = {"id": "chunk", "document_id": "document", "chunk_index": 0, "content": f"{first} {second}",
+           "document_uri": "https://support.example.invalid/article", "score": .8}
+    payload = {"abstain": False, "evidence": [{"source": 1, "quote": first}, {"source": 1, "quote": second}]}
+
+    answer, citations = _validated_answer(json.dumps(payload), [row])
+    assert answer == f"{first} [1]\n\n{second} [1]"
+    assert len(citations) == 1
+
+
 def test_shorter_chunks_keep_boundary_context_and_cover_every_word():
     words = [f"word{i}" + ("." if i % 20 == 19 else "") for i in range(420)]
     chunks = SitemapCrawler._chunk_content(None, " ".join(words))

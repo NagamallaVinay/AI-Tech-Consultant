@@ -198,9 +198,9 @@ export default function KnowledgeTab() {
                 return href ? <a key={chunk_id} href={href} target="_blank" rel="noreferrer">{citation.title} ↗</a> :
                   <span key={chunk_id}>{citation.title}</span>;
               })}</div>
-              <small>{turn.answer.abstained ? "Insufficient evidence" : "Grounded answer"} · {turn.answer.latency_ms} ms
-                {turn.answer.escalation_id && " · Queued for expert review"}
-                {turn.answer.abstention_reason === "provider_unavailable" && " · Model temporarily unavailable"}</small>
+              <small>{turn.answer.abstention_reason === "provider_unavailable" ? "Model temporarily unavailable" :
+                turn.answer.abstained ? "Answer unverified" : "Grounded answer"} · {turn.answer.latency_ms} ms
+                {turn.answer.escalation_id && " · Queued for expert review"}</small>
             </div><Feedback turn={turn} />
           </article>)}</div>
           <form onSubmit={event => void ask(event)}>

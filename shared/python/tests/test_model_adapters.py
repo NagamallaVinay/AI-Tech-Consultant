@@ -80,6 +80,20 @@ async def test_gemini_text_vision_and_stream_use_official_api():
 
 
 @pytest.mark.asyncio
+async def test_gemini_rejects_truncated_text_even_when_json_parses():
+    def handler(request):
+        return httpx.Response(200, json={"candidates": [{
+            "content": {"parts": [{"text": '{"abstain":false}'}]}, "finishReason": "MAX_TOKENS",
+        }]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        adapter = adapters.GeminiAdapter("mock-gemini", "https://generativelanguage.googleapis.com/v1beta",
+                                         "gemini-test", client=http)
+        with pytest.raises(ValueError, match="did not complete"):
+            await adapter.complete("Select evidence", max_tokens=80, json_mode=True)
+
+
+@pytest.mark.asyncio
 async def test_token_caps_and_failed_requests_do_not_trigger_fallback():
     settings = Settings(_env_file=None, NVIDIA_MAX_REQUESTS_PER_RUN=5, NVIDIA_MAX_OUTPUT_TOKENS=16,
                         NVIDIA_TOKEN_BUDGET_PER_RUN=280)

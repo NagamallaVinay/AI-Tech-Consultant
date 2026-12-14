@@ -129,10 +129,13 @@ class LocalEmbedder:
             with self._model_lock:
                 if self._model is None:
                     logger.info(f"Loading embedding model: {self.model_name}")
-                    self._model = SentenceTransformer(self.model_name, device=self.device)
-                    # Get embedding dimension
-                    test_emb = self._model.encode(["test"])
-                    self._embedding_dim = len(test_emb[0])
+                    try:
+                        model = SentenceTransformer(self.model_name, device=self.device, local_files_only=True)
+                    except OSError:
+                        logger.info("Embedding model unavailable locally, trying model download")
+                        model = SentenceTransformer(self.model_name, device=self.device)
+                    self._embedding_dim = model.get_sentence_embedding_dimension()
+                    self._model = model
                     logger.info(f"Model loaded, embedding dim: {self._embedding_dim}")
         return self._model
 
