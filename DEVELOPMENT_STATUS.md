@@ -1,5 +1,17 @@
 # Development Status Report
 
+## Phase 8-A Documentation and submission preparation
+
+**Date** 2026-12-14 (IST)
+
+- Finalized README, DESIGN, EVALS and AI_LOG. Prepared the dashboard demonstration, meeting walkthrough and evidence checklist.
+- Preserved the interrupted session's setup and verification fixes. Its isolated checkout setup log reports completion. This session launched the stack using `.\scripts\start.ps1 -NoBrowser -PassThru` on isolated ports with fresh SQLite paths and hosted request limits set to zero. All three direct API health checks, all three dashboard-proxied health checks and the dashboard root returned **HTTP 200**.
+- The first regression attempt reported **105 passed, one failed**. The mocked vision test inherited the hosted Gemini cap and skipped its fake attempt. After giving that fixture an explicit synthetic allowance, `.\scripts\test.ps1` passed **106 Python tests, 37 Inbox tests and all three TypeScript checks**. Shared TypeScript and dashboard Vitest had no test files. The separate Edge Playwright run passed **5/5** browser journeys using synthetic adapters. The dashboard production build passed.
+- A read-only SQLite check confirmed **1,719/1,719** crawl URLs checkpointed and zero outstanding failures. The last full run finished on **13 Dec at 22:13:56 IST**. Active-document image references total **14,458**, of which **3 described (0.021%)**, **14,453 pending** and **2 deferred**. The vision ledger records three attempts on 13 Dec UTC. There is **no recorded live sync job or web sync checkpoint**. The daily worker was stopped at inspection, with a prior shutdown in its log. The mocked scheduler regression passed.
+- Verified the rejected retrieval candidate against its logged benchmark. The AI development log summarizes tool-assisted work.
+- Verified Git exclusions for local environment files, confidential documents, SQLite and sidecars, logs, recordings and generated output. Only the environment template is tracked.
+- **Open verification:** The live model sweep and feedback comparison remain incomplete. Held-out Recall@5 is **22/24 (91.7%)**. Image coverage and the first live daily sync remain incomplete. Actual meeting recordings and processed meeting evidence are unverified. Phase 8-A used zero hosted inference.
+
 ## Phase 7 Evaluation, Optimization and Security
 
 **Date** 2026-12-13 (IST)

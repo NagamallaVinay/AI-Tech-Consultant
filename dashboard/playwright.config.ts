@@ -1,9 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 const root = resolve(process.cwd(), "..");
+const localPython = resolve(root, ".venv/Scripts/python.exe");
+const python = existsSync(localPython) ? '"' + localPython + '"' : "python";
 const runData = mkdtempSync(resolve(tmpdir(), "ai-consultant-e2e-"));
 const env = {
   ...process.env as Record<string, string>,
@@ -25,9 +27,9 @@ export default defineConfig({
   use: { baseURL: "http://127.0.0.1:18104", channel: "msedge", screenshot: "only-on-failure" },
   projects: [{ name: "edge", use: { ...devices["Desktop Edge"], viewport: { width: 1440, height: 960 } } }],
   webServer: [
-    { command: "python e2e/service.py kb", env, url: "http://127.0.0.1:18101/health", timeout: 60000 },
+    { command: python + " e2e/service.py kb", env, url: "http://127.0.0.1:18101/health", timeout: 60000 },
     { command: "node --import tsx src/main.ts", cwd: resolve(root, "modules/inbox-agent"), env, url: "http://127.0.0.1:18102/health" },
-    { command: "python e2e/service.py mi", env, url: "http://127.0.0.1:18103/health", timeout: 60000 },
+    { command: python + " e2e/service.py mi", env, url: "http://127.0.0.1:18103/health", timeout: 60000 },
     { command: "node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 18104 --strictPort", env, url: "http://127.0.0.1:18104" },
   ],
 });

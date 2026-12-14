@@ -16,6 +16,14 @@ async def test_search_and_answer_use_document_citations_and_rank_scores(tmp_path
     init_knowledge_brain_db(path)
     monkeypatch.setattr(routes, "get_settings", lambda: SimpleNamespace(knowledge_brain_db_path=path))
     monkeypatch.setattr(routes, "_get_embedding", lambda _: [1.0] + [0.0] * 383)
+
+    def encode_profiles(texts):
+        profiles = np.zeros((len(texts), 384), dtype=np.float32)
+        for index, text in enumerate(texts):
+            profiles[index, 0 if "Membership" in text else 1] = 1.0
+        return profiles
+
+    monkeypatch.setattr(routes, "get_embedder", lambda: SimpleNamespace(encode=encode_profiles))
     with get_db(path) as conn:
         for index, content, status in (
             (0, "Membership pricing and membership.", "completed"),

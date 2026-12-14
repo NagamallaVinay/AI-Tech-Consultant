@@ -30,7 +30,8 @@ class TestEmbedder:
 @pytest.fixture
 def kb_settings(tmp_path, monkeypatch):
     settings = Settings(_env_file=None, KNOWLEDGE_BRAIN_DB_PATH=tmp_path / "kb.db",
-                        KB_EXPERT_REVIEW_TOKEN="test-review-only", KB_VISION_DAILY_LIMIT=1)
+                        KB_EXPERT_REVIEW_TOKEN="test-review-only", KB_VISION_DAILY_LIMIT=1,
+                        GEMINI_MAX_REQUESTS_PER_RUN=1)
     init_knowledge_brain_db(settings.knowledge_brain_db_path)
     for module in (routes_feedback, routes_ingest, routes_search, routes_sync, crawl_jobs, documents, vision_queue):
         monkeypatch.setattr(module, "get_settings", lambda: settings)

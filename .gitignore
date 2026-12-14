@@ -108,3 +108,17 @@ temp/
 # Justfile local overrides
 justfile.local
 *.crawl.lock
+
+# Private recordings and actual transcript text (keep these in the ignored folders)
+recordings/
+transcripts/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.m4a
+*.mp3
+*.wav
+*.srt
+*.vtt

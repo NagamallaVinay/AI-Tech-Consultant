@@ -11,8 +11,15 @@ if ($PythonOnly -and $NodeOnly) { throw "Choose one test scope." }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 function Invoke-Checked([string]$Executable, [string[]]$Arguments) {
-    & $Executable @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$Executable exited with code $LASTEXITCODE." }
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $Executable @Arguments
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($exitCode -ne 0) { throw "$Executable exited with code $exitCode." }
 }
 
 Push-Location $repoRoot
